@@ -63,7 +63,7 @@ void main() {
   });
 
   testWidgets(
-    'All eleven available templates can be selected from the gallery',
+    'All twelve available templates can be selected from the gallery',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(const MaterialApp(home: Editor()));
@@ -74,6 +74,7 @@ void main() {
         'Tagra Muqabla': true,
         'Neon Purple VS': true,
         'Metallic VS Battle': true,
+        'Royal Emerald — Dart Drawn': true,
         'Royal Blue': false,
         'Gold Crown': false,
         'Neon Battle': false,
@@ -94,7 +95,7 @@ void main() {
         final list = find.byType(GridView);
         expect(
           tester.widget<GridView>(list).childrenDelegate.estimatedChildCount,
-          11,
+          12,
         );
         final item = find.descendant(of: list, matching: find.text(entry.key));
         final scrollable = find.descendant(
