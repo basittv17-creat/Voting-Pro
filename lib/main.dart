@@ -19,6 +19,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:screenshot/screenshot.dart';
 import 'widgets/neon_purple_vs_template.dart';
 import 'widgets/metallic_vs_battle_template.dart';
+import 'widgets/dart_versus_battle_template.dart';
 import 'widgets/tagra_arena.dart';
 import 'widgets/advanced_text_overlay.dart';
 import 'widgets/scaled_overlay.dart';
@@ -29,6 +30,8 @@ import 'widgets/bg_remover_page.dart';
 import 'widgets/premium_vs.dart';
 import 'widgets/premium_voting_sticker.dart';
 import 'widgets/editor_options_panel.dart';
+
+void _ignoreTemplatePhotoPick(bool sideA) {}
 import 'widgets/vs_styles_panel.dart';
 import 'services/poster_share_cache.dart';
 import 'services/mask_history.dart';
@@ -303,6 +306,16 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       name: 'Metallic VS Battle',
       base: Color(0xFF080808),
       accent: Color(0xFFFF3025),
+      frame: '',
+      aLabel: '',
+      bLabel: '',
+      vs: '',
+    ),
+    (
+      key: 'dart_royal_emerald_battle',
+      name: 'Royal Emerald — Dart Drawn',
+      base: Color(0xFF16002C),
+      accent: Color(0xFF71FF43),
       frame: '',
       aLabel: '',
       bLabel: '',
@@ -1742,6 +1755,37 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     if (selectedReadyMadeTemplate == 'royal_a_vs_b_battle') {
       return _buildRoyalBattleArtwork(preview: preview);
     }
+    if (selectedReadyMadeTemplate == 'dart_royal_emerald_battle') {
+      return DartVersusBattleTemplate(
+        photoA: a,
+        photoB: b,
+        nameA: aSideLabelText,
+        nameB: bSideLabelText,
+        preview: preview,
+        isExporting: isExportingPoster,
+        initialScaleA: _templatePhotoScales[true] ?? 1.0,
+        initialScaleB: _templatePhotoScales[false] ?? 1.0,
+        initialOffsetA: _templatePhotoOffsets[true] ?? Offset.zero,
+        initialOffsetB: _templatePhotoOffsets[false] ?? Offset.zero,
+        photoBackgroundBuilder: (sideA) => _templatePhotoBackground(
+          sideA,
+          fallback: const ColoredBox(color: Colors.black),
+        ),
+        onPickPhoto: (sideA) {
+          _selectCanvasObject(templatePhotoSideA: sideA);
+          pick(sideA);
+        },
+        onEditName: (sideA) => editSideLabelText(sideA),
+        onPhotoSelected: (sideA) =>
+            _selectCanvasObject(templatePhotoSideA: sideA),
+        onPhotoTransform: (sideA, scale, offset) {
+          setState(() {
+            _templatePhotoScales[sideA] = scale;
+            _templatePhotoOffsets[sideA] = offset;
+          });
+        },
+      );
+    }
     if (selectedReadyMadeTemplate == 'metallic_vs_battle') {
       return MetallicVsBattleTemplate(
         photoA: a,
@@ -2218,7 +2262,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       if (templateKey == 'royal_a_vs_b_battle' ||
           templateKey == 'tagra_muqabla' ||
           templateKey == 'neon_purple_showdown' ||
-          templateKey == 'metallic_vs_battle' || arena != null) {
+          templateKey == 'metallic_vs_battle' ||
+          templateKey == 'dart_royal_emerald_battle' || arena != null) {
         selectedReadyMadeTemplate = templateKey;
         canvasRatio = templateKey == 'tagra_muqabla' ? 1447 / 1087 : 4 / 3;
         background = dark;
@@ -2228,8 +2273,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         selectedBSideLabel = null;
         if (arena == null) {
           final neon = templateKey == 'neon_purple_showdown';
-          aSideLabelText = neon ? 'رائے اویس' : 'اسد';
-          bSideLabelText = neon ? 'شہزاد بھٹی برانڈ' : 'رقیہ';
+          final dartBattle = templateKey == 'dart_royal_emerald_battle';
+          aSideLabelText = dartBattle ? 'ٹیم اے' : (neon ? 'رائے اویس' : 'اسد');
+          bSideLabelText = dartBattle ? 'ٹیم بی' : (neon ? 'شہزاد بھٹی برانڈ' : 'رقیہ');
         } else {
           if (!keepA) aSideLabelText = '';
           if (!keepB) bSideLabelText = '';
@@ -2267,6 +2313,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     final isTagra = template.key == 'tagra_muqabla';
     final isNeonPurple = template.key == 'neon_purple_showdown';
     final isMetallic = template.key == 'metallic_vs_battle';
+    if (template.key == 'dart_royal_emerald_battle') {
+      return const DartVersusBattleTemplate(
+        nameA: '', nameB: '', preview: true, isExporting: true,
+        onPickPhoto: _ignoreTemplatePhotoPick,
+        onEditName: _ignoreTemplatePhotoPick,
+      );
+    }
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
