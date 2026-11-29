@@ -136,8 +136,8 @@ class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
           width: 1448, height: 1086,
           child: Stack(fit: StackFit.expand, children: [
             const CustomPaint(painter: _DartVersusFramePainter(backgroundOnly: true)),
-            Positioned(left: 88, top: 148, width: 497, height: 586, child: photo(true)),
-            Positioned(left: 863, top: 148, width: 497, height: 586, child: photo(false)),
+            Positioned(left: 88, top: 148, width: 545, height: 586, child: photo(true)),
+            Positioned(left: 815, top: 148, width: 545, height: 586, child: photo(false)),
             const CustomPaint(painter: _DartVersusFramePainter(foregroundOnly: true)),
             if (!widget.preview) ...[
               Positioned(left: 75, top: 842, width: 555, height: 120, child: name(true)),
