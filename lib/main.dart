@@ -31,11 +31,12 @@ import 'widgets/premium_vs.dart';
 import 'widgets/premium_voting_sticker.dart';
 import 'widgets/editor_options_panel.dart';
 
-void _ignoreTemplatePhotoPick(bool sideA) {}
 import 'widgets/vs_styles_panel.dart';
 import 'services/poster_share_cache.dart';
 import 'services/mask_history.dart';
 import 'app_language.dart';
+
+void _ignoreTemplatePhotoPick(bool sideA) {}
 
 enum _PhotoPanel { remover, backgrounds }
 
