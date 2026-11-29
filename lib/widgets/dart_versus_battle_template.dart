@@ -135,9 +135,10 @@ class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
         child: SizedBox(
           width: 1448, height: 1086,
           child: Stack(fit: StackFit.expand, children: [
-            const CustomPaint(painter: _DartVersusFramePainter()),
-            Positioned(left: 88, top: 148, width: 545, height: 586, child: photo(true)),
-            Positioned(left: 815, top: 148, width: 545, height: 586, child: photo(false)),
+            const CustomPaint(painter: _DartVersusFramePainter(backgroundOnly: true)),
+            Positioned(left: 88, top: 148, width: 497, height: 586, child: photo(true)),
+            Positioned(left: 863, top: 148, width: 497, height: 586, child: photo(false)),
+            const CustomPaint(painter: _DartVersusFramePainter(foregroundOnly: true)),
             if (!widget.preview) ...[
               Positioned(left: 75, top: 842, width: 555, height: 120, child: name(true)),
               Positioned(left: 818, top: 842, width: 555, height: 120, child: name(false)),
@@ -150,7 +151,9 @@ class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
 }
 
 class _DartVersusFramePainter extends CustomPainter {
-  const _DartVersusFramePainter();
+  const _DartVersusFramePainter({this.backgroundOnly = false, this.foregroundOnly = false});
+  final bool backgroundOnly;
+  final bool foregroundOnly;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -159,6 +162,7 @@ class _DartVersusFramePainter extends CustomPainter {
     canvas.scale(size.width / w, size.height / h);
     final bounds = const Rect.fromLTWH(0, 0, w, h);
 
+    if (!foregroundOnly) {
     canvas.drawRect(bounds, Paint()..shader = const LinearGradient(
       begin: Alignment.topLeft, end: Alignment.bottomRight,
       colors: [Color(0xff16002c), Color(0xff3b0872), Color(0xff090b18),
@@ -185,7 +189,9 @@ class _DartVersusFramePainter extends CustomPainter {
 
     _dragon(canvas, const Offset(300, 85), const Color(0xffc44cff), false);
     _dragon(canvas, const Offset(1145, 85), const Color(0xff70ff43), true);
+    }
 
+    if (!backgroundOnly) {
     _panel(canvas, const Rect.fromLTWH(68, 112, 584, 640), const Color(0xffd44cff));
     _panel(canvas, const Rect.fromLTWH(796, 112, 584, 640), const Color(0xff71ff43));
 
@@ -229,6 +235,7 @@ class _DartVersusFramePainter extends CustomPainter {
       const Offset(724, 1030), const Offset(724, 40)]) {
       _spark(canvas, point, 19);
     }
+    }
     canvas.restore();
   }
 
@@ -242,8 +249,6 @@ class _DartVersusFramePainter extends CustomPainter {
       colors: [Color(0xffffffff), Color(0xffffd36a), Color(0xff98601b),
         Color(0xfffff0a0), Color(0xffa86b18)],
     ).createShader(r)..style = PaintingStyle.stroke..strokeWidth = 15);
-    c.drawRRect(RRect.fromRectAndRadius(r.deflate(19), const Radius.circular(60)),
-      Paint()..color = Colors.black);
     c.drawRRect(RRect.fromRectAndRadius(r.deflate(19), const Radius.circular(60)),
       Paint()..color = const Color(0xffffdf82)..style = PaintingStyle.stroke..strokeWidth = 4);
     _gem(c, Offset(r.center.dx, r.bottom - 3), 34, glow);
