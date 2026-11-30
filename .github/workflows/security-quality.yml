@@ -51,6 +51,10 @@ jobs:
       - name: Run automated tests
         run: flutter test --reporter expanded
 
+      - name: Compare experimental A_Style_06 painter with its reference
+        if: github.head_ref == 'feature/dart-canvas-artwork-migration'
+        run: flutter test tool/artwork/chrome_letter_a_test.dart --reporter expanded
+
   dependency-security:
     name: Dependency vulnerability scan
     runs-on: ubuntu-latest
