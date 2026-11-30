@@ -62,15 +62,28 @@ void main() {
       await landscape(2),
       await landscape(3),
     ];
+    Future<void> settle() => tester.pumpAndSettle(
+          const Duration(milliseconds: 100),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 30),
+        );
+
     await app.main();
-    await tester.pumpAndSettle();
+    await settle();
+    // Android's surface-backed Flutter view reports zero test geometry until
+    // it is converted. Wait for the converted view to lay out before tapping.
     await binding.convertFlutterSurfaceToImage();
-    await tester.pumpAndSettle();
+    await settle();
+    final editorToolbar = find.byKey(const PageStorageKey('main-toolbar'));
+    expect(editorToolbar, findsOneWidget);
+    expect(tester.getSize(editorToolbar).width, greaterThan(0));
+
     Future<void> tap(Finder f) async {
+      expect(f, findsOneWidget);
       await tester.ensureVisible(f);
-      await tester.pumpAndSettle();
+      await settle();
       await tester.tap(f);
-      await tester.pumpAndSettle();
+      await settle();
     }
 
     Finder control(String id) => find.byKey(ValueKey(id));
@@ -78,20 +91,26 @@ void main() {
     for (final theme in TagraArena.values) {
       await tap(find.text('Ready-made Templates'));
       final galleryView = find.byType(GridView);
+      expect(galleryView, findsOneWidget);
+      final galleryScroll = find.descendant(
+        of: galleryView,
+        matching: find.byType(Scrollable),
+      );
+      expect(galleryScroll, findsOneWidget);
       final name =
           theme == TagraArena.thunder ? 'Royal Thunder' : 'Emerald Fire';
       final tile = find.descendant(
         of: galleryView,
         matching: find.text('Tagra Muqabla — $name'),
       );
-      await tester.scrollUntilVisible(
-        tile,
-        90,
-        scrollable: find.descendant(
-          of: galleryView,
-          matching: find.byType(Scrollable),
-        ),
+      await tester.scrollUntilVisible(tile, 90, scrollable: galleryScroll);
+      await Scrollable.ensureVisible(
+        tester.element(tile),
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 200),
       );
+      await settle();
+      expect(tester.getRect(galleryScroll).contains(tester.getCenter(tile)), isTrue);
       await tap(tile);
       for (final side in ['A', 'B']) {
         final left = side == 'A';
