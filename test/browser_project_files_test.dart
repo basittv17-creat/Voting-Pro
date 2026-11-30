@@ -30,7 +30,8 @@ void main() {
     expect(await projectFile(path).exists(), isFalse);
   });
 
-  test('Browser mask history updates replace the old IndexedDB snapshot', () async {
+  test('Browser mask history updates replace the old IndexedDB snapshot',
+      () async {
     final directory = await projectDirectory();
     final path = '${directory.path}/mutable_cutout.png.history';
     final file = projectFile(path);
