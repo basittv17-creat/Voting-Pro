@@ -1,5 +1,5 @@
 import 'dart:io' show gzip;
-import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,6 +31,9 @@ class _Paths extends CustomPainter {
     double coordinate() => short() / 10;
     dimensions = Size(short().toDouble(), short().toDouble());
     final count = word();
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    final paint = Paint();
     for (var i = 0; i < count; i++) {
       final color = Color(word());
       final path = Path();
@@ -45,21 +48,19 @@ class _Paths extends CustomPainter {
           default: throw FormatException('Unknown artwork path command $op');
         }
       }
-      layers.add((color, path));
+      canvas.drawPath(path, paint..color = color);
     }
+    picture = recorder.endRecording();
     if (pos != data.lengthInBytes) throw const FormatException('Unexpected path data');
   }
   late final Size dimensions;
-  final layers = <(Color, Path)>[];
+  late final ui.Picture picture;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint();
     canvas.save();
     canvas.scale(size.width / dimensions.width, size.height / dimensions.height);
-    for (final (color, path) in layers) {
-      canvas.drawPath(path, paint..color = color);
-    }
+    canvas.drawPicture(picture);
     canvas.restore();
   }
 

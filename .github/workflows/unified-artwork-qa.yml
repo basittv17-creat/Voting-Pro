@@ -32,8 +32,24 @@ jobs:
           python -m pip install vtracer==1.0.0 Pillow
           python tool/unified_artwork/prepare.py
           flutter pub get
+      - name: Test the experimental editor, PNG capture and restored projects
+        id: candidate
+        continue-on-error: true
+        run: flutter test --dart-define=VOTING_PRO_DART_TEST=true tool/unified_artwork/editor_test.dart --reporter expanded
       - name: Render and compare drawings
         run: flutter test --dart-define=VOTING_PRO_DART_TEST=true tool/unified_artwork/render_test.dart --reporter expanded
+      - name: Summarize production benchmark
+        run: |
+          python - <<'PY'
+          import csv, collections
+          counts = collections.defaultdict(list)
+          for row in csv.DictReader(open("artwork-results/metrics.csv")):
+              counts[row["asset"]].append(row["production_pass"] == "true")
+          assert len(counts) == 54 and all(len(v) == 3 for v in counts.values())
+          for group in sorted({k.split("/")[1] for k in counts}):
+              values = [all(v) for k,v in counts.items() if k.split("/")[1] == group]
+              print(group, "production pass", sum(values), "fail", len(values)-sum(values))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -41,7 +57,7 @@ jobs:
           path: artwork-results/
       - name: Report functional or analyzer failures
         if: always()
-        run: test "${{ steps.analyze.outcome }}" = success && test "${{ steps.editor.outcome }}" = success
+        run: test "${{ steps.analyze.outcome }}" = success && test "${{ steps.editor.outcome }}" = success && test "${{ steps.candidate.outcome }}" = success
   install:
     runs-on: ubuntu-latest
     timeout-minutes: 90

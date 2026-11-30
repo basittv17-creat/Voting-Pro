@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'chrome_letter_a.dart';
@@ -46,7 +47,7 @@ void main() {
       }
       final mean = totalError / expected.length;
       final fraction = differing / (expected.length ~/ 4);
-      print('Scale $scale: MAE $mean, pixels exceeding 16: ${fraction * 100}%');
+      debugPrint('Scale $scale: MAE $mean, pixels exceeding 16: ${fraction * 100}%');
       expect(mean <= 1 && fraction <= .01, isTrue);
     });
   }

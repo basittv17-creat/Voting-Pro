@@ -1,3 +1,4 @@
+import '../artwork/unified_artwork.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 class DartVersusBattleTemplate extends StatefulWidget {
   const DartVersusBattleTemplate({
     super.key,
+    this.greenRoyal = false,
     this.photoA,
     this.photoB,
     required this.nameA,
@@ -22,6 +24,7 @@ class DartVersusBattleTemplate extends StatefulWidget {
     this.photoBackgroundBuilder,
   });
 
+  final bool greenRoyal;
   final File? photoA, photoB;
   final String nameA, nameB;
   final ValueChanged<bool> onPickPhoto, onEditName;
@@ -135,13 +138,16 @@ class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
         child: SizedBox(
           width: 1448, height: 1086,
           child: Stack(fit: StackFit.expand, children: [
-            const CustomPaint(painter: _DartVersusFramePainter(backgroundOnly: true)),
-            Positioned(left: 88, top: 148, width: 545, height: 586, child: photo(true)),
-            Positioned(left: 815, top: 148, width: 545, height: 586, child: photo(false)),
-            const CustomPaint(painter: _DartVersusFramePainter(foregroundOnly: true)),
+            if (!widget.greenRoyal) const CustomPaint(painter: _DartVersusFramePainter(backgroundOnly: true)),
+            Positioned(left: widget.greenRoyal ? 125 : 88, top: widget.greenRoyal ? 190 : 148, width: 545, height: widget.greenRoyal ? 610 : 586, child: photo(true)),
+            Positioned(left: widget.greenRoyal ? 778 : 815, top: widget.greenRoyal ? 190 : 148, width: 545, height: widget.greenRoyal ? 610 : 586, child: photo(false)),
+            if (widget.greenRoyal)
+              IgnorePointer(child: decorativeArtwork('assets/templates/Green_Royal_VS_Template.png', fit: BoxFit.fill))
+            else
+              const CustomPaint(painter: _DartVersusFramePainter(foregroundOnly: true)),
             if (!widget.preview) ...[
-              Positioned(left: 75, top: 842, width: 555, height: 120, child: name(true)),
-              Positioned(left: 818, top: 842, width: 555, height: 120, child: name(false)),
+              Positioned(left: 75, top: widget.greenRoyal ? 942 : 842, width: 555, height: 120, child: name(true)),
+              Positioned(left: 818, top: widget.greenRoyal ? 942 : 842, width: 555, height: 120, child: name(false)),
             ],
           ]),
         ),

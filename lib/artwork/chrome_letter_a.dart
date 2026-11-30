@@ -10,7 +10,8 @@ class ChromeLetterA extends CustomPainter {
     canvas.save();
     canvas.scale(size.width / 291, size.height / 209);
     void face(Path path, List<Color> colors, Offset start, Offset end) {
-      final paint = Paint()..shader = ui.Gradient.linear(start, end, colors);
+      final paint = Paint()..shader = ui.Gradient.linear(start, end, colors,
+          List<double>.generate(colors.length, (i) => i / (colors.length - 1)));
       canvas.drawPath(path, paint);
     }
 

@@ -314,6 +314,14 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       bLabel: '',
       vs: '',
     ),
+    if (unifiedArtworkEnabled)
+      (
+        key: 'green_royal_vs',
+        name: 'Green Royal VS',
+        base: Color(0xff062211),
+        accent: Color(0xffffcf50),
+        frame: '', aLabel: '', bLabel: '', vs: '',
+      ),
     (
       key: 'dart_royal_emerald_battle',
       name: 'Royal Emerald — Dart Drawn',
@@ -1758,8 +1766,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     if (selectedReadyMadeTemplate == 'royal_a_vs_b_battle') {
       return _buildRoyalBattleArtwork(preview: preview);
     }
-    if (selectedReadyMadeTemplate == 'dart_royal_emerald_battle') {
+    if (selectedReadyMadeTemplate == 'dart_royal_emerald_battle' || selectedReadyMadeTemplate == 'green_royal_vs') {
       return DartVersusBattleTemplate(
+        greenRoyal: selectedReadyMadeTemplate == 'green_royal_vs',
         photoA: a,
         photoB: b,
         nameA: aSideLabelText,
@@ -2266,7 +2275,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           templateKey == 'tagra_muqabla' ||
           templateKey == 'neon_purple_showdown' ||
           templateKey == 'metallic_vs_battle' ||
-          templateKey == 'dart_royal_emerald_battle' || arena != null) {
+          templateKey == 'dart_royal_emerald_battle' || templateKey == 'green_royal_vs' || arena != null) {
         selectedReadyMadeTemplate = templateKey;
         canvasRatio = templateKey == 'tagra_muqabla' ? 1447 / 1087 : 4 / 3;
         background = dark;
@@ -2316,6 +2325,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     final isTagra = template.key == 'tagra_muqabla';
     final isNeonPurple = template.key == 'neon_purple_showdown';
     final isMetallic = template.key == 'metallic_vs_battle';
+    if (template.key == 'green_royal_vs') {
+      return decorativeArtwork('assets/templates/Green_Royal_VS_Template.png');
+    }
     if (template.key == 'dart_royal_emerald_battle') {
       return const DartVersusBattleTemplate(
         nameA: '', nameB: '', preview: true, isExporting: true,
