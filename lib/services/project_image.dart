@@ -10,6 +10,8 @@ ImageProvider<Object> _provider(File file) {
   return _browserImages[file] ??= MemoryImage(file.readAsBytesSync());
 }
 
+ImageProvider<Object> projectImageProvider(File file) => _provider(file);
+
 Image projectImage(
   File file, {
   Key? key,
@@ -22,7 +24,7 @@ Image projectImage(
 }) =>
     Image(
       key: key,
-      image: _provider(file),
+      image: projectImageProvider(file),
       fit: fit,
       width: width,
       height: height,
