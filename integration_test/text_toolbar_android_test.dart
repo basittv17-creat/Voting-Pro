@@ -49,10 +49,11 @@ void main() {
 
     await binding.convertFlutterSurfaceToImage();
     await tester.pumpAndSettle();
-    // Read toolbar geometry only after Android's surface-backed view has its
-    // final screenshot dimensions; conversion changes the test view bounds.
-    final bounds = tester.getRect(main);
+    // The first native screenshot settles Android's converted surface and
+    // its final viewport metrics. Measure the fixed toolbar slot afterwards.
     await capture('text-01-main');
+    await tester.pumpAndSettle();
+    final bounds = tester.getRect(main);
     await tap(action(main, 'Text'));
     expect(main, findsNothing);
     expect(panel, findsNothing);
