@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'template_photo_viewport.dart';
 
 /// Editable metallic VS battle template. Artwork coordinates: 1448 x 1086.
 class MetallicVsBattleTemplate extends StatefulWidget {
@@ -45,7 +46,6 @@ class MetallicVsBattleTemplate extends StatefulWidget {
 class _MetallicVsBattleTemplateState extends State<MetallicVsBattleTemplate> {
   late double _scaleA, _scaleB;
   late Offset _offsetA, _offsetB;
-  double _startScale = 1;
 
   @override
   void initState() {
@@ -72,58 +72,27 @@ class _MetallicVsBattleTemplateState extends State<MetallicVsBattleTemplate> {
 
   Widget _photo(bool sideA) {
     final file = widget.preview ? null : (sideA ? widget.photoA : widget.photoB);
-    final scale = sideA ? _scaleA : _scaleB;
-    final offset = sideA ? _offsetA : _offsetB;
-    return ClipRRect(
+    return TemplatePhotoViewport(
       borderRadius: BorderRadius.circular(84),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.preview || widget.isExporting
-            ? null : () => widget.onPickPhoto(sideA),
-        onScaleStart: widget.preview || widget.isExporting ? null : (_) {
-          _startScale = scale;
-          widget.onPhotoSelected?.call(sideA);
-        },
-        onScaleUpdate: widget.preview || widget.isExporting ? null : (details) {
-          setState(() {
-            final nextScale =
-                (_startScale * details.scale).clamp(0.65, 7.0).toDouble();
-            final nextOffset = (sideA ? _offsetA : _offsetB) + details.focalPointDelta;
-            if (sideA) {
-              _scaleA = nextScale;
-              _offsetA = nextOffset;
-            } else {
-              _scaleB = nextScale;
-              _offsetB = nextOffset;
-            }
-          });
-          _notify(sideA);
-        },
-        child: Stack(fit: StackFit.expand, children: [
-          widget.photoBackgroundBuilder?.call(sideA) ??
-              const ColoredBox(color: Color(0x00000000)),
-          if (file != null)
-            Transform.translate(
-              offset: offset,
-              child: Transform.scale(
-                scale: scale,
-                child: Image.file(
-                  file,
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                  height: double.infinity,
-                  filterQuality: FilterQuality.high,
-                  gaplessPlayback: true,
-                ),
-              ),
-            )
-          else if (!widget.preview && !widget.isExporting)
-            const Center(
-              child: Icon(Icons.add_photo_alternate_outlined,
-                color: Colors.white70, size: 68),
-            ),
-        ]),
-      ),
+      file: file,
+      background: widget.photoBackgroundBuilder?.call(sideA) ??
+          const ColoredBox(color: Color(0x00000000)),
+      scale: sideA ? _scaleA : _scaleB,
+      offset: sideA ? _offsetA : _offsetB,
+      minScale: 0.65,
+      maxScale: 7,
+      onTap: widget.preview || widget.isExporting ? null : () => widget.onPickPhoto(sideA),
+      onSelected: widget.preview || widget.isExporting ? null : () => widget.onPhotoSelected?.call(sideA),
+      onTransform: widget.preview || widget.isExporting ? null : (nextScale, nextOffset) {
+        setState(() {
+          if (sideA) { _scaleA = nextScale; _offsetA = nextOffset; }
+          else { _scaleB = nextScale; _offsetB = nextOffset; }
+        });
+        _notify(sideA);
+      },
+      placeholder: !widget.preview && !widget.isExporting
+          ? const Center(child: Icon(Icons.add_photo_alternate_outlined, color: Colors.white70, size: 68))
+          : const SizedBox.expand(),
     );
   }
 

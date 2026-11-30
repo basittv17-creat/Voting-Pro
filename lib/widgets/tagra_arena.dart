@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import '../app_language.dart';
+import 'template_photo_viewport.dart';
 
 enum TagraArena {
   thunder('tagra_royal_thunder', 'رائل تھنڈر'),
@@ -67,13 +68,15 @@ class TagraArenaPoster extends StatelessWidget {
                 top: round ? 251 : 258,
                 width: round ? 436 : 440,
                 height: round ? 436 : 420,
-                child: _Portrait(
+                child: TemplatePhotoViewport(
                   key: ValueKey('arena-photo-${side ? "A" : "B"}'),
                   file: side ? photoA : photoB,
                   background: photoBackgroundBuilder?.call(side),
                   scale: scales[side] ?? 1,
                   offset: offsets[side] ?? Offset.zero,
-                  label: urdu
+                  minScale: 1,
+                  maxScale: 7,
+                  semanticLabel: urdu
                       ? (side ? 'تصویر اے' : 'تصویر بی')
                       : AppLanguage.tr('Photo ${side ? "A" : "B"}'),
                   onTap: exporting || onPick == null
@@ -82,10 +85,16 @@ class TagraArenaPoster extends StatelessWidget {
                           onSelect?.call(side);
                           if ((side ? photoA : photoB) == null) onPick!(side);
                         },
-                  onStart: () => onSelect?.call(side),
+                  onSelected: () => onSelect?.call(side),
                   onTransform: exporting || onTransform == null
                       ? null
                       : (scale, offset) => onTransform!(side, scale, offset),
+                  placeholder: exporting || onPick == null
+                      ? const SizedBox.expand()
+                      : const Center(
+                          child: Icon(Icons.add_photo_alternate_outlined,
+                              color: Colors.white70, size: 68),
+                        ),
                 ),
               ),
             Positioned.fill(
@@ -143,106 +152,3 @@ class TagraArenaPoster extends StatelessWidget {
   }
 }
 
-class _Portrait extends StatefulWidget {
-  const _Portrait({
-    super.key,
-    required this.file,
-    this.background,
-    required this.scale,
-    required this.offset,
-    required this.label,
-    required this.onTap,
-    required this.onStart,
-    required this.onTransform,
-  });
-  final File? file;
-  final Widget? background;
-  final double scale;
-  final Offset offset;
-  final String label;
-  final VoidCallback? onTap;
-  final VoidCallback onStart;
-  final void Function(double, Offset)? onTransform;
-  @override
-  State<_Portrait> createState() => _PortraitState();
-}
-
-class _PortraitState extends State<_Portrait> {
-  double startScale = 1;
-  Offset origin = Offset.zero, anchor = Offset.zero;
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, bounds) {
-          final interactive = widget.file != null && widget.onTransform != null;
-          return Semantics(
-            label: widget.label,
-            button: widget.onTap != null,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onTap,
-              onScaleStart: !interactive
-                  ? null
-                  : (d) {
-                      widget.onStart();
-                      startScale = widget.scale;
-                      origin = widget.offset;
-                      anchor = d.localFocalPoint -
-                          bounds.biggest.center(Offset.zero);
-                    },
-              onScaleUpdate: !interactive
-                  ? null
-                  : (d) {
-                      final scale =
-                          (startScale * d.scale).clamp(1.0, 7.0).toDouble();
-                      final point = d.localFocalPoint -
-                          bounds.biggest.center(Offset.zero);
-                      final delta =
-                          point - (anchor - origin) * (scale / startScale);
-                      final limit =
-                          bounds.biggest.center(Offset.zero) * (scale - 1);
-                      widget.onTransform!(
-                        scale,
-                        Offset(
-                          delta.dx.clamp(-limit.dx, limit.dx).toDouble(),
-                          delta.dy.clamp(-limit.dy, limit.dy).toDouble(),
-                        ),
-                      );
-                    },
-              child: ClipRect(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (widget.background != null)
-                      Positioned.fill(child: widget.background!),
-                    if (widget.file == null)
-                      widget.onTap == null
-                          ? const SizedBox.expand()
-                          : const Center(
-                              child: Icon(
-                                Icons.add_photo_alternate_outlined,
-                                color: Colors.white70,
-                                size: 68,
-                              ),
-                            )
-                    else
-                      Transform.translate(
-                        offset: widget.offset,
-                        child: Transform.scale(
-                          scale: widget.scale,
-                          child: Image.file(
-                            widget.file!,
-                            fit: BoxFit.cover,
-                            gaplessPlayback: true,
-                            errorBuilder: (_, __, ___) =>
-                                const SizedBox.expand(),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      );
-}

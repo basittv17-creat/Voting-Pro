@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'template_photo_viewport.dart';
 
 /// Fully procedural 4:3 A-vs-B template. No raster artwork/assets are used.
 class DartVersusBattleTemplate extends StatefulWidget {
@@ -39,7 +40,6 @@ class DartVersusBattleTemplate extends StatefulWidget {
 class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
   late double scaleA, scaleB;
   late Offset offsetA, offsetB;
-  double startScale = 1;
 
   @override
   void initState() {
@@ -64,44 +64,27 @@ class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
 
   Widget photo(bool sideA) {
     final file = widget.preview ? null : (sideA ? widget.photoA : widget.photoB);
-    final scale = sideA ? scaleA : scaleB;
-    final offset = sideA ? offsetA : offsetB;
-    return ClipRRect(
+    return TemplatePhotoViewport(
       borderRadius: BorderRadius.circular(74),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.preview || widget.isExporting ? null : () => widget.onPickPhoto(sideA),
-        onScaleStart: widget.preview || widget.isExporting ? null : (_) {
-          startScale = scale;
-          widget.onPhotoSelected?.call(sideA);
-        },
-        onScaleUpdate: widget.preview || widget.isExporting ? null : (d) {
-          setState(() {
-            final next = (startScale * d.scale).clamp(.65, 7.0).toDouble();
-            final moved = (sideA ? offsetA : offsetB) + d.focalPointDelta;
-            if (sideA) { scaleA = next; offsetA = moved; }
-            else { scaleB = next; offsetB = moved; }
-          });
-          notify(sideA);
-        },
-        child: Stack(fit: StackFit.expand, children: [
-          widget.photoBackgroundBuilder?.call(sideA) ??
-              const ColoredBox(color: Colors.black),
-          if (file != null)
-            Transform.translate(
-              offset: offset,
-              child: Transform.scale(
-                scale: scale,
-                child: Image.file(file, fit: BoxFit.cover, width: double.infinity,
-                  height: double.infinity, filterQuality: FilterQuality.high,
-                  gaplessPlayback: true),
-              ),
-            )
-          else if (!widget.preview && !widget.isExporting)
-            const Center(child: Icon(Icons.add_photo_alternate_outlined,
-              color: Colors.white70, size: 68)),
-        ]),
-      ),
+      file: file,
+      background: widget.photoBackgroundBuilder?.call(sideA) ??
+          const ColoredBox(color: Colors.black),
+      scale: sideA ? scaleA : scaleB,
+      offset: sideA ? offsetA : offsetB,
+      minScale: 0.65,
+      maxScale: 7,
+      onTap: widget.preview || widget.isExporting ? null : () => widget.onPickPhoto(sideA),
+      onSelected: widget.preview || widget.isExporting ? null : () => widget.onPhotoSelected?.call(sideA),
+      onTransform: widget.preview || widget.isExporting ? null : (nextScale, nextOffset) {
+        setState(() {
+          if (sideA) { scaleA = nextScale; offsetA = nextOffset; }
+          else { scaleB = nextScale; offsetB = nextOffset; }
+        });
+        notify(sideA);
+      },
+      placeholder: !widget.preview && !widget.isExporting
+          ? const Center(child: Icon(Icons.add_photo_alternate_outlined, color: Colors.white70, size: 68))
+          : const SizedBox.expand(),
     );
   }
 
