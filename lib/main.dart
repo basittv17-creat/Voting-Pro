@@ -1947,7 +1947,17 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             file: photo,
             background: _templatePhotoBackground(
               sideA,
-              fallback: const ColoredBox(color: Color(0xFF050505)),
+              fallback: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: sideA
+                        ? const [Color(0xFF0B3A7A), Color(0xFF09162C)]
+                        : const [Color(0xFF7E123D), Color(0xFF170C19)],
+                  ),
+                ),
+              ),
             ),
             scale: _templatePhotoScales[sideA] ?? 1.0,
             offset: _templatePhotoOffsets[sideA] ?? Offset.zero,
@@ -1959,8 +1969,23 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 : ValueKey<String>('template-photo-${sideA ? "A" : "B"}-${photo.path}'),
             placeholder: !preview && !isExportingPoster
                 ? Center(
-                    child: Icon(Icons.add_photo_alternate_outlined,
-                        color: Colors.white70, size: w * 0.045),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add_photo_alternate_outlined,
+                            color: Colors.white.withOpacity(0.82), size: w * 0.045),
+                        const SizedBox(height: 4),
+                        Text(
+                          AppLanguage.tr(sideA ? 'Photo A' : 'Photo B'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(0.82),
+                            fontSize: w * 0.025,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
                   )
                 : const SizedBox.expand(),
           );
@@ -2141,36 +2166,26 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
         Widget photoLayer(bool sideA) {
           final File? photo = preview ? null : (sideA ? a : b);
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              _templatePhotoBackground(
-                sideA,
-                fallback: const ColoredBox(color: Color(0xFF050505)),
-              ),
-              if (photo != null)
-                ClipRect(
-                  child: Transform.translate(
-                    offset: _templatePhotoOffsets[sideA] ?? Offset.zero,
-                    child: Transform.scale(
-                      scale: _templatePhotoScales[sideA] ?? 1.0,
-                      child: projectImage(
-                        photo,
-                        fit: BoxFit.contain,
-                        width: double.infinity,
-                        height: double.infinity,
-                        gaplessPlayback: true,
-                        filterQuality: FilterQuality.high,
-                      ),
-                    ),
-                  ),
-                )
-              else if (!isExportingPoster)
-                Center(
-                  child: Icon(Icons.add_photo_alternate_outlined,
-                      color: Colors.white70, size: w * 0.045),
-                ),
-            ],
+          return TemplatePhotoViewport(
+            file: photo,
+            background: _templatePhotoBackground(
+              sideA,
+              fallback: const ColoredBox(color: Color(0xFF050505)),
+            ),
+            scale: _templatePhotoScales[sideA] ?? 1.0,
+            offset: _templatePhotoOffsets[sideA] ?? Offset.zero,
+            minScale: 0.8,
+            maxScale: 8,
+            interactive: false,
+            imageKey: photo == null
+                ? null
+                : ValueKey<String>('template-photo-${sideA ? "A" : "B"}-${photo.path}'),
+            placeholder: !preview && !isExportingPoster
+                ? Center(
+                    child: Icon(Icons.add_photo_alternate_outlined,
+                        color: Colors.white70, size: w * 0.045),
+                  )
+                : const SizedBox.expand(),
           );
         }
 
