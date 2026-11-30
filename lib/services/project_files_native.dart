@@ -12,7 +12,6 @@ Future<Directory> projectDirectory() async {
 Future<Directory> cutoutDirectory() => getApplicationDocumentsDirectory();
 Future<void> restoreBrowserFiles(Iterable<String> paths) async {}
 Future<void> persistBrowserFiles(Set<String> paths) async {}
-void markBrowserFileDirty(String path) {}
 Future<void> removeBrowserFiles(Set<String> paths) async {}
 void downloadPoster(Uint8List bytes, String name) =>
     throw UnsupportedError('Browser download');

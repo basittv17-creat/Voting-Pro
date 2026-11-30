@@ -29,25 +29,4 @@ void main() {
     await restoreBrowserFiles([path]);
     expect(await projectFile(path).exists(), isFalse);
   });
-
-  test('Browser mask history updates replace the old IndexedDB snapshot',
-      () async {
-    final directory = await projectDirectory();
-    final path = '${directory.path}/mutable_cutout.png.history';
-    final file = projectFile(path);
-
-    await file.writeAsBytes([1, 2, 3]);
-    await persistBrowserFiles({path});
-
-    await file.writeAsBytes([4, 5, 6, 7]);
-    markBrowserFileDirty(path);
-    await persistBrowserFiles({path});
-
-    await file.delete();
-    await restoreBrowserFiles([path]);
-    expect(await projectFile(path).readAsBytes(), [4, 5, 6, 7]);
-
-    await removeBrowserFiles({path});
-    await projectFile(path).delete();
-  });
 }

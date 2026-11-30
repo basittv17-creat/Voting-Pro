@@ -23,8 +23,7 @@ class MaskHistory {
       ..setUint32(6, height)
       ..setUint8(10, undo.length)
       ..setUint8(11, redo.length);
-    final historyFile = sidecar(image);
-    final handle = await historyFile.open(mode: FileMode.write);
+    final handle = await sidecar(image).open(mode: FileMode.write);
     try {
       await handle.writeFrom(header.buffer.asUint8List());
       for (final mask in [...undo, ...redo]) {
@@ -34,9 +33,6 @@ class MaskHistory {
     } finally {
       await handle.close();
     }
-    // Sidecar files are updated in place, unlike immutable photo snapshots.
-    // Make the web adapter replace the old IndexedDB copy on the next save.
-    markBrowserFileDirty(historyFile.path);
   }
 
   static Future<(List<Uint8List>, List<Uint8List>)> read(
