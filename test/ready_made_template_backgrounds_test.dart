@@ -9,6 +9,7 @@ import 'package:voting_pro/app_language.dart';
 import 'package:voting_pro/main.dart';
 import 'package:voting_pro/widgets/photo_background_settings.dart';
 import 'package:voting_pro/widgets/photo_scene.dart';
+import 'package:voting_pro/widgets/template_photo_viewport.dart';
 
 const _projectKey = 'voting_pro_project_v1';
 
@@ -125,6 +126,11 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: Editor()));
       await tester.pumpAndSettle();
 
+      expect(
+        find.byType(TemplatePhotoViewport),
+        findsNWidgets(2),
+        reason: '$template must use the shared full-image photo viewport',
+      );
       for (final side in ['A', 'B']) {
         final background =
             find.byKey(ValueKey('template-photo-background-$side'));
