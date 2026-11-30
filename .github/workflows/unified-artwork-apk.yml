@@ -2,7 +2,7 @@ name: Unified Dart artwork test APK
 on:
   push:
     branches: [feature/dart-artwork-test-apk]
-    paths-ignore: ["tool/unified_artwork/render_test.dart", ".github/workflows/unified-artwork-qa.yml", ".github/workflows/unified-artwork-apk.yml"]
+    paths-ignore: ["tool/unified_artwork/render_test.dart", ".github/workflows/unified-artwork-qa.yml"]
 permissions:
   contents: read
 jobs:
@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

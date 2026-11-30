@@ -67,7 +67,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run=$(gh run list --workflow unified-artwork-apk.yml --branch feature/dart-artwork-test-apk --json databaseId --jq '.[0].databaseId')
+          for attempt in {1..12}; do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/unified-artwork-apk.yml/runs?head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].id // empty')
+            [[ -n "$run" ]] && break
+            sleep 5
+          done
+          test -n "$run"
           gh run watch "$run" --exit-status --interval 30
           gh run download "$run" --name Voting-Pro-Dart-Test-APK --dir "$RUNNER_TEMP/test-apk"
       - name: Enable emulator acceleration
