@@ -25,7 +25,6 @@ void main() {
     final tools = find.byKey(const ValueKey('text-tool-scroll'));
     final panel = find.byType(PremiumTextEditorPanel);
     final poster = find.byType(Screenshot);
-    final bounds = tester.getRect(main);
 
     Finder action(Finder toolbar, String label) =>
         find.descendant(of: toolbar, matching: find.text(label));
@@ -50,6 +49,9 @@ void main() {
 
     await binding.convertFlutterSurfaceToImage();
     await tester.pumpAndSettle();
+    // Read toolbar geometry only after Android's surface-backed view has its
+    // final screenshot dimensions; conversion changes the test view bounds.
+    final bounds = tester.getRect(main);
     await capture('text-01-main');
     await tap(action(main, 'Text'));
     expect(main, findsNothing);
