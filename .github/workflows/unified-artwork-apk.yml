@@ -2,6 +2,7 @@ name: Unified Dart artwork test APK
 on:
   push:
     branches: [feature/dart-artwork-test-apk]
+    paths-ignore: ["tool/unified_artwork/render_test.dart", ".github/workflows/unified-artwork-qa.yml", ".github/workflows/unified-artwork-apk.yml"]
 permissions:
   contents: read
 jobs:
