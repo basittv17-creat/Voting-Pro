@@ -11,7 +11,8 @@ void main() {
   });
   tearDown(() => AppLanguage.current = 'en');
 
-  testWidgets('A Style, B Style and Tagra galleries keep selection exclusive', (tester) async {
+  testWidgets('A Style, B Style and Tagra galleries keep selection exclusive',
+      (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(393, 820);
     addTearDown(tester.view.resetDevicePixelRatio);

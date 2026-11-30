@@ -55,12 +55,17 @@ void main() {
     });
   });
 
-  testWidgets('photo viewport uses contain fit and renders without errors', (tester) async {
+  testWidgets('photo viewport uses contain fit and renders without errors',
+      (tester) async {
     final directory = Directory.systemTemp.createTempSync('photo-viewport-');
     addTearDown(() => directory.deleteSync(recursive: true));
     final bitmap = img.Image(width: 80, height: 160, numChannels: 4);
     for (final pixel in bitmap) {
-      pixel..r = 220..g = 80..b = 40..a = 255;
+      pixel
+        ..r = 220
+        ..g = 80
+        ..b = 40
+        ..a = 255;
     }
     final file = File('${directory.path}/portrait.png')
       ..writeAsBytesSync(img.encodePng(bitmap));
@@ -80,7 +85,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(tester.widget<Image>(find.byType(Image).first).fit, BoxFit.contain);
-    expect(tester.getSize(find.byType(TemplatePhotoViewport)), const Size(200, 120));
+    expect(tester.getSize(find.byType(TemplatePhotoViewport)),
+        const Size(200, 120));
     expect(tester.takeException(), isNull);
   });
 }
