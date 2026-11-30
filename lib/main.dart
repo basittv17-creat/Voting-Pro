@@ -21,6 +21,7 @@ import 'widgets/neon_purple_vs_template.dart';
 import 'widgets/metallic_vs_battle_template.dart';
 import 'widgets/dart_versus_battle_template.dart';
 import 'widgets/tagra_arena.dart';
+import 'widgets/template_photo_viewport.dart';
 import 'widgets/advanced_text_overlay.dart';
 import 'widgets/scaled_overlay.dart';
 import 'widgets/text_background_plate.dart';
@@ -1856,64 +1857,51 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
         Widget photoLayer(bool sideA) {
           final File? photo = preview ? null : (sideA ? a : b);
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              _templatePhotoBackground(
-                sideA,
-                fallback: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: sideA
-                          ? const [Color(0xFF0B3A7A), Color(0xFF09162C)]
-                          : const [Color(0xFF7E123D), Color(0xFF170C19)],
-                    ),
+          return TemplatePhotoViewport(
+            file: photo,
+            background: _templatePhotoBackground(
+              sideA,
+              fallback: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: sideA
+                        ? const [Color(0xFF0B3A7A), Color(0xFF09162C)]
+                        : const [Color(0xFF7E123D), Color(0xFF170C19)],
                   ),
                 ),
               ),
-              if (photo != null)
-                ClipRect(
-                  child: Transform.translate(
-                    offset: _templatePhotoOffsets[sideA] ?? Offset.zero,
-                    child: Transform.scale(
-                      scale: _templatePhotoScales[sideA] ?? 1.0,
-                      child: Image.file(
-                        photo,
-                        key: ValueKey<String>(
-                          'template-photo-${sideA ? "A" : "B"}-${photo.path}',
+            ),
+            scale: _templatePhotoScales[sideA] ?? 1.0,
+            offset: _templatePhotoOffsets[sideA] ?? Offset.zero,
+            minScale: 0.8,
+            maxScale: 8,
+            interactive: false,
+            imageKey: photo == null ? null : ValueKey<String>(
+              'template-photo-${sideA ? "A" : "B"}-${photo.path}',
+            ),
+            placeholder: !preview && !isExportingPoster
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add_photo_alternate_outlined,
+                            color: Colors.white.withOpacity(0.82), size: w * 0.045),
+                        const SizedBox(height: 4),
+                        Text(
+                          AppLanguage.tr(sideA ? 'Photo A' : 'Photo B'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(0.82),
+                            fontSize: w * 0.025,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                        fit: BoxFit.contain,
-                        width: double.infinity,
-                        height: double.infinity,
-                        gaplessPlayback: true,
-                        filterQuality: FilterQuality.high,
-                      ),
+                      ],
                     ),
-                  ),
-                )
-              else if (!isExportingPoster)
-                Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.add_photo_alternate_outlined,
-                          color: Colors.white.withOpacity(0.82), size: w * 0.045),
-                      const SizedBox(height: 4),
-                      Text(
-                        AppLanguage.tr(sideA ? 'Photo A' : 'Photo B'),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.82),
-                          fontSize: w * 0.025,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
+                  )
+                : const SizedBox.expand(),
           );
         }
 
@@ -2092,36 +2080,23 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
         Widget photoLayer(bool sideA) {
           final File? photo = preview ? null : (sideA ? a : b);
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              _templatePhotoBackground(
-                sideA,
-                fallback: const ColoredBox(color: Color(0xFF050505)),
-              ),
-              if (photo != null)
-                ClipRect(
-                  child: Transform.translate(
-                    offset: _templatePhotoOffsets[sideA] ?? Offset.zero,
-                    child: Transform.scale(
-                      scale: _templatePhotoScales[sideA] ?? 1.0,
-                      child: Image.file(
-                        photo,
-                        fit: BoxFit.contain,
-                        width: double.infinity,
-                        height: double.infinity,
-                        gaplessPlayback: true,
-                        filterQuality: FilterQuality.high,
-                      ),
-                    ),
-                  ),
-                )
-              else if (!isExportingPoster)
-                Center(
-                  child: Icon(Icons.add_photo_alternate_outlined,
-                      color: Colors.white70, size: w * 0.045),
-                ),
-            ],
+          return TemplatePhotoViewport(
+            file: photo,
+            background: _templatePhotoBackground(
+              sideA,
+              fallback: const ColoredBox(color: Color(0xFF050505)),
+            ),
+            scale: _templatePhotoScales[sideA] ?? 1.0,
+            offset: _templatePhotoOffsets[sideA] ?? Offset.zero,
+            minScale: 0.8,
+            maxScale: 8,
+            interactive: false,
+            placeholder: !preview && !isExportingPoster
+                ? Center(
+                    child: Icon(Icons.add_photo_alternate_outlined,
+                        color: Colors.white70, size: w * 0.045),
+                  )
+                : const SizedBox.expand(),
           );
         }
 
@@ -2738,8 +2713,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                   : bStyleAssets)
                 (_assetOptionName(asset), asset),
             ],
-            isSelected: (asset) =>
-                letterOverlays.any((item) => item.asset == asset),
+            isSelected: (asset) => letterOverlays.any(
+              (item) =>
+                  item.sideA == (options == _EditorOptions.aStyle) &&
+                  item.asset == asset,
+            ),
             onSelect: (asset) =>
                 addLetterStyleOverlay(asset, options == _EditorOptions.aStyle),
           ),
@@ -4546,7 +4524,18 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   }
 
   void openLetterStyleGallery(bool sideA) {
-    _toggleEditorOptions(sideA ? _EditorOptions.aStyle : _EditorOptions.bStyle);
+    final options = sideA ? _EditorOptions.aStyle : _EditorOptions.bStyle;
+    if (_editorOptions == options) {
+      _closeEditorOptions();
+      return;
+    }
+    setState(() {
+      _clearCanvasSelection();
+      _photoPanel = null;
+      _editorOptions = options;
+      final index = letterOverlays.lastIndexWhere((item) => item.sideA == sideA);
+      if (index >= 0) _selectCanvasObject(letterIndex: index);
+    });
   }
 
   void addLetterStyleOverlay(String asset, bool sideA) {
@@ -5899,39 +5888,36 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                       (_photoOffsets[sideA] ?? Offset.zero) + details.focalPointDelta;
                 });
               },
-              child: ClipRect(
-                child: Transform.translate(
-                  offset: _photoOffsets[sideA] ?? Offset.zero,
-                  child: Transform.scale(
-                    scale: _photoScales[sideA] ?? 1.0,
-                    child: LayoutBuilder(builder: (context, bounds) {
-                      final image = Image.file(
-                      file,
-                      key: ValueKey<String>(
-                        'editor-photo-${sideA ? "A" : "B"}-${file.path}',
-                      ),
-                      fit: BoxFit.contain,
-                      width: double.infinity,
-                      height: double.infinity,
-                      gaplessPlayback: true,
-                      filterQuality: FilterQuality.medium,
-                    );
-                      if (brush == null || !brush.manualBrush || isExportingPoster) return image;
-                      final live = brush.livePixels;
-                      void stroke(Offset position, bool start) => brush.canvasStroke(
-                        position, bounds.biggest, start: start, zoom: _photoScales[sideA] ?? 1);
-                      return GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onPanStart: (event) => stroke(event.localPosition, true),
-                        onPanUpdate: (event) => stroke(event.localPosition, false),
-                        onPanEnd: (_) => brush.finishCanvasStroke(),
-                        onPanCancel: brush.finishCanvasStroke,
-                        onTapUp: (event) { stroke(event.localPosition, true); unawaited(brush.finishCanvasStroke()); },
-                        child: live == null ? image : Image.memory(live, fit: BoxFit.contain, gaplessPlayback: true),
-                      );
-                    }),
-                  ),
+              child: TemplatePhotoViewport(
+                file: file,
+                scale: _photoScales[sideA] ?? 1.0,
+                offset: _photoOffsets[sideA] ?? Offset.zero,
+                minScale: 1,
+                maxScale: 5,
+                interactive: false,
+                imageKey: ValueKey<String>(
+                  'editor-photo-${sideA ? "A" : "B"}-${file.path}',
                 ),
+                imageBuilder: (image, viewport) {
+                  if (brush == null || !brush.manualBrush || isExportingPoster) return image;
+                  final live = brush.livePixels;
+                  void stroke(Offset position, bool start) => brush.canvasStroke(
+                    position, viewport, start: start, zoom: _photoScales[sideA] ?? 1);
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onPanStart: (event) => stroke(event.localPosition, true),
+                    onPanUpdate: (event) => stroke(event.localPosition, false),
+                    onPanEnd: (_) => brush.finishCanvasStroke(),
+                    onPanCancel: brush.finishCanvasStroke,
+                    onTapUp: (event) {
+                      stroke(event.localPosition, true);
+                      unawaited(brush.finishCanvasStroke());
+                    },
+                    child: live == null ? image : Image.memory(
+                      live, fit: BoxFit.contain, width: double.infinity,
+                      height: double.infinity, gaplessPlayback: true),
+                  );
+                },
               ),
             )
           else
