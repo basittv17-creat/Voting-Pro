@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'project_files.dart';
 import 'dart:typed_data';
 
 /// A sidecar belongs to one immutable cutout. Publishing a new project image
@@ -7,7 +8,7 @@ class MaskHistory {
   static const maxBytes = 8 * 1024 * 1024;
   static int limit(int pixels) => (maxBytes ~/ pixels).clamp(1, 8);
 
-  static File sidecar(File image) => File('${image.path}.history');
+  static File sidecar(File image) => projectFile('${image.path}.history');
 
   static Future<void> save(
     File image,

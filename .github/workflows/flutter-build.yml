@@ -203,7 +203,7 @@ jobs:
           PY
 
       - name: Build Web
-        run: flutter build web --release
+        run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
 
       - name: Add Privacy Policy page
         run: cp docs/privacy-policy.html build/web/privacy-policy.html

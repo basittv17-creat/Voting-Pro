@@ -1,9 +1,12 @@
 import 'dart:io';
+import 'services/project_image.dart';
 import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'services/project_files.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'widgets/photo_background_settings.dart';
 import 'widgets/photo_scene.dart';
@@ -37,6 +40,10 @@ import 'services/mask_history.dart';
 import 'app_language.dart';
 
 void _ignoreTemplatePhotoPick(bool sideA) {}
+
+class _PhotoEditInProgress implements Exception {
+  const _PhotoEditInProgress();
+}
 
 enum _PhotoPanel { remover, backgrounds }
 
@@ -559,12 +566,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     });
   }
 
-  Future<Directory> _projectDirectory() async {
-    final support = await getApplicationSupportDirectory();
-    final dir = Directory('${support.path}/voting_pro_project');
-    if (!await dir.exists()) await dir.create(recursive: true);
-    return dir;
-  }
+  Future<Directory> _projectDirectory() => projectDirectory();
+  String? _durableSnapshot;
+  bool _saveFailed = false;
 
   final Map<String, (String, String)> _persistedSources = {};
 
@@ -574,11 +578,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     final dir = await _projectDirectory();
     if (source.absolute.parent.path == dir.absolute.path) return source.path;
     if (RegExp(r'^voting_pro_cutout_[0-9]+\.png$').hasMatch(source.uri.pathSegments.last)) {
-      final docs = await getApplicationDocumentsDirectory();
+      final docs = await cutoutDirectory();
       if (source.absolute.parent.path == docs.absolute.path) return source.path;
     }
     final cached = _persistedSources[slot];
-    if (cached != null && cached.$1 == source.absolute.path && await File(cached.$2).exists()) {
+    if (cached != null && cached.$1 == source.absolute.path && await projectFile(cached.$2).exists()) {
       return cached.$2;
     }
     final copy = await source.copy('${dir.path}/snapshot_${slot}_${DateTime.now().microsecondsSinceEpoch}.img');
@@ -586,29 +590,38 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     return copy.path;
   }
 
-  Future<void> _cleanPreviousProjectImages(String? previous, Set<String> current) async {
-    if (previous == null) return;
-    final data = jsonDecode(previous);
-    if (data is! Map) return;
-    final candidates = <String>{
-      for (final key in ['imageA','imageB','inlineOriginalA','inlineOriginalB'])
-        if (data[key] case final String path) path,
-    }..removeAll(current);
-    if (candidates.isEmpty) return;
-    final docs = await getApplicationDocumentsDirectory();
+  Iterable<String> _imagePaths(Map<dynamic, dynamic> data) sync* {
+    for (final key in ['imageA', 'imageB', 'inlineOriginalA', 'inlineOriginalB']) {
+      if (data[key] case final String path) yield path;
+    }
+  }
+
+  Set<String> _browserPaths(Map<dynamic, dynamic> data) {
+    final images = _imagePaths(data);
+    final fonts = data['customFontPaths'];
+    return {
+      ...images,
+      for (final path in images) '$path.history',
+      if (fonts is Map) ...fonts.values.whereType<String>(),
+    };
+  }
+
+  Future<void> _cleanProjectImages(Set<String> obsolete) async {
+    if (obsolete.isEmpty) return;
+    final docs = await cutoutDirectory();
     final dir = await _projectDirectory();
-    for (final path in candidates) {
-      if ([a?.path, b?.path, ..._inlineOriginalPhotos.values.map((f) => f.path)].contains(path)) continue;
-      final file = File(path);
+    for (final path in obsolete) {
+      final file = projectFile(path);
       final name = file.uri.pathSegments.last;
-      final owned = (file.parent.path == docs.path && RegExp(r'^voting_pro_cutout_[0-9]+\.png$').hasMatch(name)) ||
-          (file.parent.path == dir.path && RegExp(r'^(?:snapshot_[A-Za-z]+_|inline_original_[ab]_|side_[ab]_)[0-9]+\.[a-z0-9]+$').hasMatch(name));
-      if (owned && await FileSystemEntity.type(path, followLinks: false) == FileSystemEntityType.file) {
-        await file.delete();
-        if (file.parent.path == docs.path) {
-          final history = MaskHistory.sidecar(file);
-          if (await FileSystemEntity.type(history.path, followLinks: false) == FileSystemEntityType.file) await history.delete();
-        }
+      final cutout = file.parent.path == docs.path &&
+          RegExp(r'^voting_pro_cutout_[0-9]+\.png$').hasMatch(name);
+      final snapshot = file.parent.path == dir.path &&
+          RegExp(r'^(?:snapshot_[A-Za-z]+_|inline_original_[ab]_|side_[ab]_)[0-9]+\.[a-z0-9]+$').hasMatch(name);
+      if (!cutout && !snapshot) continue;
+      for (final owned in [file, if (cutout) MaskHistory.sidecar(file)]) {
+        final regular = kIsWeb ? await owned.exists() :
+            await FileSystemEntity.type(owned.path, followLinks: false) == FileSystemEntityType.file;
+        if (regular) await owned.delete();
       }
     }
   }
@@ -664,7 +677,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         final path = entry.value as String;
         final dir = await _projectDirectory();
         if (!path.startsWith('${dir.path}/custom_font_')) continue;
-        final file = File(path);
+        final file = projectFile(path);
         if (!await file.exists() || await file.length() > 5 * 1024 * 1024) continue;
         await ui.loadFontFromList(await file.readAsBytes(), fontFamily: family);
         _loadedCustomFontFamilies.add(family);
@@ -763,13 +776,51 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (path != null) current.add(path);
       }
       final prefs = await SharedPreferences.getInstance();
-      final previous = prefs.getString(_projectSaveKey);
+      final previous = _durableSnapshot;
       final snapshot = jsonEncode(data);
-      if (previous != snapshot && await prefs.setString(_projectSaveKey, snapshot)) {
-        await _cleanPreviousProjectImages(previous, current);
+      if (snapshot != previous || _saveFailed) {
+        final browserPaths = <String>{...current};
+        final savedFonts = data['customFontPaths'] as Map<String, dynamic>;
+        browserPaths.addAll(savedFonts.values.whereType<String>());
+        if (kIsWeb) {
+          for (final path in current) {
+            final history = MaskHistory.sidecar(projectFile(path));
+            if (await history.exists()) browserPaths.add(history.path);
+          }
+          await persistBrowserFiles(browserPaths);
+        }
+        if (!await prefs.setString(_projectSaveKey, snapshot)) {
+          throw StateError('Snapshot write failed');
+        }
+        _durableSnapshot = snapshot;
+        try {
+          if (previous != null) {
+            final old = jsonDecode(previous);
+            if (old is Map) {
+              final obsolete = _imagePaths(old).toSet()..removeAll(current);
+              obsolete.removeAll([a?.path, b?.path, ..._inlineOriginalPhotos.values.map((f) => f.path)].whereType<String>());
+              await _cleanProjectImages(obsolete);
+              if (kIsWeb) {
+                await removeBrowserFiles(_browserPaths(old).difference(browserPaths));
+              }
+            }
+          }
+        } catch (_) {
+          // The new snapshot is already durable.
+        }
       }
+      _saveFailed = false;
     } catch (_) {
-      // Autosave is best-effort; keep editing even if storage is temporarily unavailable.
+      if (mounted && !_saveFailed) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(AppLanguage.tr('Changes could not be saved on this device.')),
+          action: SnackBarAction(label: AppLanguage.tr('Retry'), onPressed: () {
+            _saveFailed = false;
+            unawaited(_saveProject());
+          }),
+        ));
+      }
+      _saveFailed = true;
     }
   }
 
@@ -781,10 +832,14 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return;
       final data = Map<String, dynamic>.from(decoded);
+      _durableSnapshot = raw;
+      if (kIsWeb) {
+        await restoreBrowserFiles(_browserPaths(data));
+      }
       final imageAPath = data['imageA'] as String?;
       final imageBPath = data['imageB'] as String?;
-      final imageA = imageAPath == null ? null : File(imageAPath);
-      final imageB = imageBPath == null ? null : File(imageBPath);
+      final imageA = imageAPath == null ? null : projectFile(imageAPath);
+      final imageB = imageBPath == null ? null : projectFile(imageBPath);
 
       await _loadSavedCustomFonts(data);
       if (!mounted) return;
@@ -794,8 +849,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         _inlineOriginalPhotos.clear();
         for (final side in [true, false]) {
           final path = data[side ? 'inlineOriginalA' : 'inlineOriginalB'];
-          if (path is String && File(path).existsSync() && (side ? a : b) != null) {
-            _inlineOriginalPhotos[side] = File(path);
+          if (path is String && projectFile(path).existsSync() && (side ? a : b) != null) {
+            _inlineOriginalPhotos[side] = projectFile(path);
           }
         }
         background = Color((data['background'] as num?)?.toInt() ?? const Color(0xFF000000).value);
@@ -1121,12 +1176,23 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       ),
     );
     if (confirmed != true || !mounted) return;
+    final oldImages = <String>{
+      ...[a, b, ..._inlineOriginalPhotos.values].whereType<File>().map((f) => f.path),
+    };
+    final oldBrowserPaths = <String>{};
     _isRestartingProject = true;
     _autoSaveTimer?.cancel();
     try {
       // Wait for pending autosaves before removing the old project.
       await _saveQueue;
       final prefs = await SharedPreferences.getInstance();
+      if (_durableSnapshot case final String snapshot) {
+        final old = jsonDecode(snapshot);
+        if (old is Map) {
+          oldImages.addAll(_imagePaths(old));
+          if (kIsWeb) oldBrowserPaths.addAll(_browserPaths(old));
+        }
+      }
       if (!await prefs.remove(_projectSaveKey)) {
         throw StateError('Could not remove the saved project');
       }
@@ -1138,6 +1204,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     }
 
     try {
+      await _cleanProjectImages(oldImages);
+      if (kIsWeb) await removeBrowserFiles(oldBrowserPaths);
       final dir = await _projectDirectory();
       if (await dir.exists()) await dir.delete(recursive: true);
     } catch (_) {
@@ -1480,20 +1548,21 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         maxHeight: 2400,
       );
       if (x != null && canApply()) {
-        final sourceFile = File(x.path);
         final projectDir = await _projectDirectory();
-        final extension = x.path.contains('.')
-            ? x.path.split('.').last.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '')
+        final extension = x.name.contains('.')
+            ? x.name.split('.').last.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '')
             : 'jpg';
         final uniqueName =
             '${sideA ? 'side_a' : 'side_b'}_${DateTime.now().microsecondsSinceEpoch}.${extension.isEmpty ? 'jpg' : extension}';
         final newImageFile =
-            await sourceFile.copy('${projectDir.path}/$uniqueName');
+            kIsWeb
+                ? await projectFile('${projectDir.path}/$uniqueName').writeAsBytes(await x.readAsBytes())
+                : await File(x.path).copy('${projectDir.path}/$uniqueName');
         if (!canApply()) {
           await newImageFile.delete();
           return;
         }
-        await FileImage(newImageFile).evict();
+        if (!kIsWeb) await FileImage(newImageFile).evict();
         if (!canApply()) {
           await newImageFile.delete();
           return;
@@ -1537,7 +1606,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   Future<Uint8List?> capturePosterWithoutControls() async {
     if (!mounted || isExportingPoster) return null;
     if (_brushKey.currentState?.editing == true) {
-      throw StateError(AppLanguage.tr('Finish the photo edit before exporting.'));
+      throw const _PhotoEditInProgress();
     }
     // Hide handles for export without permanently discarding the selection.
     // Users can resume manipulating the same text after saving or sharing.
@@ -1624,13 +1693,23 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         msg('پوسٹر تیار نہیں ہو سکا۔');
         return;
       }
+      if (kIsWeb) {
+        downloadPoster(bytes, 'voting_pro_${DateTime.now().millisecondsSinceEpoch}.png');
+        return;
+      }
       await Gal.putImageBytes(
         bytes,
         name: 'voting_pro_${DateTime.now().millisecondsSinceEpoch}',
       );
       msg('پوسٹر گیلری میں محفوظ ہو گیا۔');
-    } catch (e) {
-      msg('محفوظ نہیں ہو سکا۔ گیلری کی اجازت چیک کریں۔');
+    } on _PhotoEditInProgress {
+      msg('Finish the photo edit before exporting.');
+    } on GalException catch (error) {
+      msg(error.type == GalExceptionType.accessDenied
+          ? 'محفوظ نہیں ہو سکا۔ گیلری کی اجازت چیک کریں۔'
+          : 'Could not save the poster.');
+    } catch (_) {
+      msg('Could not save the poster.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -1645,6 +1724,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       final bytes = await capturePosterWithoutControls();
       if (bytes == null) {
         msg('پوسٹر تیار نہیں ہو سکا۔');
+        return;
+      }
+      if (kIsWeb) {
+        await Share.shareXFiles([XFile.fromData(bytes, mimeType: 'image/png', name: 'voting_pro.png')],
+          fileNameOverrides: ['voting_pro.png']);
         return;
       }
       final dir = await getTemporaryDirectory();
@@ -1665,6 +1749,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             'Download the app from Google Play:\n'
             '$_votingProPlayStoreUrl',
       );
+    } on _PhotoEditInProgress {
+      msg('Finish the photo edit before exporting.');
     } catch (_) {
       msg('Could not share the poster.');
     } finally {
@@ -1879,7 +1965,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                     offset: _templatePhotoOffsets[sideA] ?? Offset.zero,
                     child: Transform.scale(
                       scale: _templatePhotoScales[sideA] ?? 1.0,
-                      child: Image.file(
+                      child: projectImage(
                         photo,
                         key: ValueKey<String>(
                           'template-photo-${sideA ? "A" : "B"}-${photo.path}',
@@ -2105,7 +2191,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                     offset: _templatePhotoOffsets[sideA] ?? Offset.zero,
                     child: Transform.scale(
                       scale: _templatePhotoScales[sideA] ?? 1.0,
-                      child: Image.file(
+                      child: projectImage(
                         photo,
                         fit: BoxFit.contain,
                         width: double.infinity,
@@ -3468,7 +3554,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       if (!isCurrent()) return;
       await ui.loadFontFromList(bytes, fontFamily: family);
       if (!isCurrent()) return;
-      final file = File(path);
+      final file = projectFile(path);
       staged = file;
       await file.writeAsBytes(bytes, flush: true);
       if (!isCurrent()) return;
@@ -5905,7 +5991,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                   child: Transform.scale(
                     scale: _photoScales[sideA] ?? 1.0,
                     child: LayoutBuilder(builder: (context, bounds) {
-                      final image = Image.file(
+                      final image = projectImage(
                       file,
                       key: ValueKey<String>(
                         'editor-photo-${sideA ? "A" : "B"}-${file.path}',
@@ -6288,9 +6374,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                     item.scale = nextScale;
                   });
                 },
-                child: Transform.scale(
+                child: ScaledOverlay(
                   scale: item.scale,
-                  alignment: Alignment.topLeft,
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
@@ -6416,9 +6501,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                     item.scale = nextScale;
                   });
                 },
-                child: Transform.scale(
+                child: ScaledOverlay(
                   scale: item.scale,
-                  alignment: Alignment.topLeft,
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [

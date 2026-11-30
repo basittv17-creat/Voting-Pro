@@ -1,0 +1,83 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:voting_pro/main.dart';
+import 'package:voting_pro/widgets/dart_versus_battle_template.dart';
+import 'package:voting_pro/widgets/metallic_vs_battle_template.dart';
+import 'package:voting_pro/widgets/tagra_arena.dart';
+
+void main() {
+  testWidgets('Ready-made portrait slots fit the complete source image', (
+    tester,
+  ) async {
+    final source = File('test/goldens/premium_vs_artwork.png');
+    for (final template in <Widget>[
+      DartVersusBattleTemplate(
+          photoA: source,
+          photoB: source,
+          nameA: 'A',
+          nameB: 'B',
+          onPickPhoto: (_) {},
+          onEditName: (_) {}),
+      MetallicVsBattleTemplate(
+          photoA: source,
+          photoB: source,
+          nameA: 'A',
+          nameB: 'B',
+          onPickPhoto: (_) {},
+          onEditName: (_) {}),
+      for (final arena in TagraArena.values)
+        TagraArenaPoster(
+            arena: arena, urdu: false, photoA: source, photoB: source),
+    ]) {
+      await tester.pumpWidget(MaterialApp(home: template));
+      final photos = tester
+          .widgetList<Image>(find.byType(Image))
+          .where((image) => image.image is FileImage);
+      expect(photos, hasLength(2));
+      expect(photos.every((image) => image.fit == BoxFit.contain), isTrue);
+    }
+  });
+
+  testWidgets('Visible enlarged Tagra edge wins over the B letter underneath',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'voting_pro_project_v1': jsonEncode({
+        'letterOverlays': [
+          {
+            'asset': 'assets/b_letter_styles/B_Style_01.png',
+            'sideA': false,
+            'position': [200, 100],
+            'scale': 1.0
+          },
+        ],
+        'tagraStickerOverlays': [
+          {
+            'asset':
+                'assets/tagra_muqabla_stickers/Tagra_Muqabla_01_Royal_Gold.png',
+            'position': [50, 80],
+            'scale': 2.0
+          },
+        ],
+        'showVs': false,
+      }),
+    });
+    tester.view.physicalSize = const Size(688, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: Editor()));
+    await tester.pumpAndSettle();
+    final sticker = find.byWidgetPredicate((widget) =>
+        widget is Image && widget.width == 140 && widget.image is AssetImage);
+    final origin = tester.getTopLeft(sticker);
+    await tester.tapAt(origin + const Offset(185, 65));
+    await tester.pumpAndSettle();
+    final editor = tester.state(find.byType(Editor)) as dynamic;
+    expect(editor.selectedTagraStickerIndex, 0);
+    expect(editor.selectedLetterOverlayIndex, isNull);
+  });
+}

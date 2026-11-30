@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../services/project_image.dart';
 import 'package:flutter/material.dart';
 
 /// Fully procedural 4:3 A-vs-B template. No raster artwork/assets are used.
@@ -92,7 +93,7 @@ class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
               offset: offset,
               child: Transform.scale(
                 scale: scale,
-                child: Image.file(file, fit: BoxFit.cover, width: double.infinity,
+                child: projectImage(file, fit: BoxFit.contain, width: double.infinity,
                   height: double.infinity, filterQuality: FilterQuality.high,
                   gaplessPlayback: true),
               ),

@@ -1,5 +1,8 @@
 // Hindi interface strings, keyed by canonical English UI labels.
 const hindiStrings = <String, String>{
+  'Changes could not be saved on this device.': 'इस डिवाइस पर बदलाव सहेजे नहीं जा सके।',
+  'Could not save the poster.': 'पोस्टर सहेजा नहीं जा सका।',
+  'Retry': 'फिर कोशिश करें',
     "Text Backgrounds": "टेक्स्ट पृष्ठभूमियाँ",
     "Advanced Backgrounds": "उन्नत पृष्ठभूमियाँ",
     "Border": "बॉर्डर",

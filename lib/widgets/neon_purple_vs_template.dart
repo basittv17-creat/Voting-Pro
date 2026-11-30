@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../services/project_image.dart';
 import 'package:flutter/material.dart';
 
 /// Editable 4:3 Neon Purple VS template for VotingPro.
@@ -108,7 +109,7 @@ class _NeonPurpleVsTemplateState extends State<NeonPurpleVsTemplate> {
               offset: offset,
               child: Transform.scale(
                 scale: scale,
-                child: Image.file(photo, fit: BoxFit.contain,
+                child: projectImage(photo, fit: BoxFit.contain,
                   width: double.infinity, height: double.infinity,
                   filterQuality: FilterQuality.high, gaplessPlayback: true),
               ),

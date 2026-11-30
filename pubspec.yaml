@@ -13,6 +13,9 @@ dependencies:
   image: ^4.5.4
   flutter_litert: ^4.2.0
   image_picker: ^1.1.2
+  file: ^7.0.1
+  sembast: ^3.8.0
+  sembast_web: ^2.4.0
   file_picker: ^10.3.10
   screenshot: ^3.0.0
   gal: ^2.3.0

@@ -16,6 +16,9 @@ class AppLanguage {
       isUrdu ? TextDirection.rtl : TextDirection.ltr;
 
   static const Map<String, String> _urdu = {
+    'Changes could not be saved on this device.': 'تازہ تبدیلیاں اس ڈیوائس پر محفوظ نہیں ہو سکیں۔',
+    'Could not save the poster.': 'پوسٹر محفوظ نہیں ہو سکا۔',
+    'Retry': 'دوبارہ کوشش کریں',
     "Text Backgrounds": "متن کے پس منظر",
     "Advanced Backgrounds": "جدید پس منظر",
     "Border": "بارڈر",

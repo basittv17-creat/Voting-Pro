@@ -3,10 +3,10 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
+import '../services/project_files.dart';
 
 import '../services/offline_bg_remover.dart';
 import '../services/mask_history.dart';
@@ -178,7 +178,18 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
         imageQuality: 90,
       );
       if (picked == null || !mounted) return;
-      await _loadFile(File(picked.path));
+      if (kIsWeb) {
+        final dir = await projectDirectory();
+        final input = projectFile('${dir.path}/picker_${DateTime.now().microsecondsSinceEpoch}.img');
+        try {
+          await input.writeAsBytes(await picked.readAsBytes());
+          await _loadFile(input);
+        } finally {
+          if (await input.exists()) await input.delete();
+        }
+      } else {
+        await _loadFile(File(picked.path));
+      }
     } catch (_) {
       _notice('Could not open gallery');
     }
@@ -238,8 +249,8 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
   Future<void> _commitInline(Uint8List bytes) async {
     final apply = widget.onApply;
     final side = _sideA;
-    final folder = await getApplicationDocumentsDirectory();
-    final file = File('${folder.path}/voting_pro_cutout_${DateTime.now().microsecondsSinceEpoch}.png');
+    final folder = await cutoutDirectory();
+    final file = projectFile('${folder.path}/voting_pro_cutout_${DateTime.now().microsecondsSinceEpoch}.png');
     try {
       await file.writeAsBytes(bytes, flush: true);
       await MaskHistory.save(file, _imageWidth, _imageHeight, _undo, _redo);
@@ -534,8 +545,8 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
       final png = await OfflineBgRemover.compose(
         _sourcePng!, Uint8List.fromList(_mask!),
       );
-      final folder = await getApplicationDocumentsDirectory();
-      final file = File(
+      final folder = await cutoutDirectory();
+      final file = projectFile(
         '${folder.path}/voting_pro_cutout_${DateTime.now().millisecondsSinceEpoch}.png',
       );
       await file.writeAsBytes(png, flush: true);

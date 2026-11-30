@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../services/project_image.dart';
 
 import 'package:flutter/material.dart';
 import '../app_language.dart';
@@ -72,6 +73,7 @@ class TagraArenaPoster extends StatelessWidget {
                   file: side ? photoA : photoB,
                   background: photoBackgroundBuilder?.call(side),
                   scale: scales[side] ?? 1,
+                  fitScale: round ? .70 : .82,
                   offset: offsets[side] ?? Offset.zero,
                   label: urdu
                       ? (side ? 'تصویر اے' : 'تصویر بی')
@@ -149,6 +151,7 @@ class _Portrait extends StatefulWidget {
     required this.file,
     this.background,
     required this.scale,
+    required this.fitScale,
     required this.offset,
     required this.label,
     required this.onTap,
@@ -157,7 +160,7 @@ class _Portrait extends StatefulWidget {
   });
   final File? file;
   final Widget? background;
-  final double scale;
+  final double scale, fitScale;
   final Offset offset;
   final String label;
   final VoidCallback? onTap;
@@ -228,10 +231,10 @@ class _PortraitState extends State<_Portrait> {
                       Transform.translate(
                         offset: widget.offset,
                         child: Transform.scale(
-                          scale: widget.scale,
-                          child: Image.file(
+                          scale: widget.scale * widget.fitScale,
+                          child: projectImage(
                             widget.file!,
-                            fit: BoxFit.cover,
+                            fit: BoxFit.contain,
                             gaplessPlayback: true,
                             errorBuilder: (_, __, ___) =>
                                 const SizedBox.expand(),

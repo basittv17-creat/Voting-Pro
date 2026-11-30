@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../services/project_image.dart';
 import 'package:flutter/material.dart';
 
 /// Editable metallic VS battle template. Artwork coordinates: 1448 x 1086.
@@ -107,9 +108,9 @@ class _MetallicVsBattleTemplateState extends State<MetallicVsBattleTemplate> {
               offset: offset,
               child: Transform.scale(
                 scale: scale,
-                child: Image.file(
+                child: projectImage(
                   file,
-                  fit: BoxFit.cover,
+                  fit: BoxFit.contain,
                   width: double.infinity,
                   height: double.infinity,
                   filterQuality: FilterQuality.high,

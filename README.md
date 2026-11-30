@@ -17,12 +17,18 @@ ZIP extract کرکے اس کے اندر کی تمام فائلیں اپ لوڈ �
 ## Build
 Flutter SDK environment میں:
 ```bash
+flutter create . --no-pub --platforms=android,web --project-name votingpro --org com.awasigogera
+bash scripts/fetch_bg_remover_model.sh
 flutter pub get
-flutter build apk --release
-flutter build web --release
+dart run flutter_launcher_icons
+flutter analyze --fatal-warnings --no-fatal-infos
+flutter test
+flutter build apk --debug
+flutter build web --release --base-href /Voting-Pro/
 ```
+
+مقامی Android بلڈ کے لیے Flutter stable، Android SDK اور JDK درکار ہیں۔ ماڈل حاصل کرنے کے لیے Bash، curl اور sha256sum استعمال ہوتے ہیں۔ دستخط شدہ ریلیز کے لیے موجودہ GitHub Actions workflow استعمال کریں۔
 
 ## نوٹ
 - `voting_pro` Dart package/project identifier ہے؛ package names میں space استعمال نہیں ہوتی۔ Android application ID `com.awasigogera.votingpro` ہے، جبکہ موبائل پر نظر آنے والا نام `Voting Pro` رکھا جائے گا۔
-- اس سورس کو اس ماحول میں Flutter SDK سے compile نہیں کیا گیا۔ GitHub Actions کا پہلا run compile check ہوگا۔
 - یہ ابھی ابتدائی پروٹوٹائپ ہے، مکمل production-ready ایپ نہیں۔
