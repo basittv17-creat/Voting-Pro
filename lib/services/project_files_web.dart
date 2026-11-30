@@ -5,6 +5,7 @@ import 'dart:io' show Directory, File;
 import 'dart:typed_data';
 
 import 'package:file/memory.dart';
+import 'package:sembast/blob.dart';
 import 'package:sembast/sembast.dart';
 import 'package:sembast_web/sembast_web.dart';
 

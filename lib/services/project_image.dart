@@ -5,6 +5,11 @@ import 'package:flutter/widgets.dart';
 
 final _browserImages = Expando<MemoryImage>();
 
+ImageProvider<Object> _provider(File file) {
+  if (!kIsWeb) return FileImage(file);
+  return _browserImages[file] ??= MemoryImage(file.readAsBytesSync());
+}
+
 Image projectImage(
   File file, {
   Key? key,
@@ -17,9 +22,7 @@ Image projectImage(
 }) =>
     Image(
       key: key,
-      image: kIsWeb
-          ? (_browserImages[file] ??= MemoryImage(file.readAsBytesSync()))
-          : FileImage(file),
+      image: _provider(file),
       fit: fit,
       width: width,
       height: height,
