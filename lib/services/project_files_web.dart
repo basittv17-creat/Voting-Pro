@@ -31,6 +31,10 @@ Future<void> restoreBrowserFiles(Iterable<String> paths) async {
   }
 }
 
+/// Marks a mutable in-memory file for the next IndexedDB snapshot.
+/// Project image snapshots are immutable; sidecar histories are not.
+void markBrowserFileDirty(String path) => _persisted.remove(path);
+
 Future<void> persistBrowserFiles(Set<String> paths) async {
   final pending = paths.difference(_persisted);
   if (pending.isEmpty) return;
