@@ -1,3 +1,4 @@
+import '../artwork/unified_artwork.dart';
 import 'package:flutter/material.dart';
 
 /// Experimental recreations of the original frame art. Never use a candidate
@@ -43,6 +44,9 @@ class FrameArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final frame = ProceduralFrame.forAsset(asset);
+    if (unifiedArtworkEnabled) {
+      return decorativeArtwork(asset, fit: fit, width: width, height: height);
+    }
     if (!preview || frame == null) {
       if (thumbnail && fit == BoxFit.contain) {
         return LayoutBuilder(

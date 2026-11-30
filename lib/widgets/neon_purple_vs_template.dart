@@ -1,3 +1,4 @@
+import '../artwork/unified_artwork.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 
@@ -166,7 +167,7 @@ class _NeonPurpleVsTemplateState extends State<NeonPurpleVsTemplate> {
             Positioned(left: 92, top: 155, width: 535, height: 575, child: _photo(true)),
             Positioned(left: 780, top: 155, width: 555, height: 575, child: _photo(false)),
             IgnorePointer(
-              child: Image.asset('assets/templates/Neon_Purple_VS_Template.png',
+              child: decorativeArtwork('assets/templates/Neon_Purple_VS_Template.png',
                 fit: BoxFit.fill, filterQuality: FilterQuality.high, gaplessPlayback: true),
             ),
             if (!widget.preview)

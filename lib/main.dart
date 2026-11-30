@@ -1,3 +1,4 @@
+import 'artwork/unified_artwork.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:convert';
@@ -42,6 +43,7 @@ enum _PhotoPanel { remover, backgrounds }
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (unifiedArtworkEnabled) await loadUnifiedArtwork();
   try {
     final prefs = await SharedPreferences.getInstance();
     AppLanguage.current = AppLanguage.normalize(prefs.getString(AppLanguage.preferenceKey));
@@ -1936,7 +1938,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 height: h * 0.545,
                 child: photoLayer(false),
               ),
-              Image.asset(
+              decorativeArtwork(
                 'assets/templates/Tagra_Muqabla_Template.png',
                 fit: BoxFit.fill,
                 gaplessPlayback: true,
@@ -1945,7 +1947,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
               if (!preview && _templateANameEdited)
                 Positioned.fill(
-                  child: Image.asset(
+                  child: decorativeArtwork(
                     'assets/templates/Tagra_Muqabla_A_NamePlate.png',
                     fit: BoxFit.fill,
                     gaplessPlayback: true,
@@ -1953,7 +1955,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 ),
               if (!preview && _templateBNameEdited)
                 Positioned.fill(
-                  child: Image.asset(
+                  child: decorativeArtwork(
                     'assets/templates/Tagra_Muqabla_B_NamePlate.png',
                     fit: BoxFit.fill,
                     gaplessPlayback: true,
@@ -2141,13 +2143,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 width: w * (545 / 1448), height: h * (772 / 1086),
                 child: photoLayer(false),
               ),
-              Image.asset(
+              decorativeArtwork(
                 'assets/templates/Royal_A_vs_B_Battle_Template.png',
                 fit: BoxFit.fill, gaplessPlayback: true,
                 filterQuality: FilterQuality.high,
               ),
               // Removes only the printed instruction text inside the two original name strips.
-              Image.asset(
+              decorativeArtwork(
                 'assets/templates/Royal_Battle_NameStrip_CleanOverlay.png',
                 fit: BoxFit.fill, gaplessPlayback: true,
               ),
@@ -2337,19 +2339,19 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             ),
           ),
           if (isMetallic)
-            Image.asset('assets/templates/Metallic_VS_Battle_Template.png',
+            decorativeArtwork('assets/templates/Metallic_VS_Battle_Template.png',
               fit: BoxFit.contain, filterQuality: FilterQuality.medium)
           else if (isNeonPurple)
-            Image.asset('assets/templates/Neon_Purple_VS_Template.png',
+            decorativeArtwork('assets/templates/Neon_Purple_VS_Template.png',
               fit: BoxFit.contain, filterQuality: FilterQuality.medium)
           else if (isRoyal)
-            Image.asset(
+            decorativeArtwork(
               'assets/templates/Royal_A_vs_B_Battle_Template.png',
               fit: BoxFit.fill,
               filterQuality: FilterQuality.medium,
             )
           else if (isTagra)
-            Image.asset(
+            decorativeArtwork(
               'assets/templates/Tagra_Muqabla_Template.png',
               fit: BoxFit.fill,
               filterQuality: FilterQuality.medium,
@@ -6300,7 +6302,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                                 border: Border.all(color: gold, width: 1.5),
                               )
                             : null,
-                        child: Image.asset(
+                        child: decorativeArtwork(
                           item.asset,
                           width: 110,
                           height: 110,
@@ -6434,7 +6436,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                                 borderRadius: BorderRadius.circular(8),
                               )
                             : null,
-                        child: Image.asset(
+                        child: decorativeArtwork(
                           item.asset,
                           width: 140,
                           height: 140,

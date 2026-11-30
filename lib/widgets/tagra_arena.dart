@@ -1,3 +1,4 @@
+import '../artwork/unified_artwork.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -90,7 +91,7 @@ class TagraArenaPoster extends StatelessWidget {
               ),
             Positioned.fill(
               child: IgnorePointer(
-                child: Image.asset(arena.asset, fit: BoxFit.fill),
+                child: decorativeArtwork(arena.asset, fit: BoxFit.fill),
               ),
             ),
             for (final side in [true, false])

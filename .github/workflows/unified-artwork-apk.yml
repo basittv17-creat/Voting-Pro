@@ -1,0 +1,68 @@
+name: Unified Dart artwork test APK
+on:
+  push:
+    branches: [feature/dart-artwork-test-apk]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Prepare isolated test application and baseline
+        run: |
+          flutter create . --platforms=android --project-name votingpro --org com.awasigogera
+          gradle=android/app/build.gradle.kts
+          sed -i 's/applicationId = "com.awasigogera.votingpro"/applicationId = "com.awasigogera.votingpro.darttest"/;s/compileSdk = flutter.compileSdkVersion/compileSdk = 36/;s/targetSdk = flutter.targetSdkVersion/targetSdk = 36/' "$gradle"
+          grep -F 'applicationId = "com.awasigogera.votingpro.darttest"' "$gradle"
+          grep -F 'signingConfigs.getByName("debug")' "$gradle"
+          sed -i 's/android:label="[^"]*"/android:label="Voting Pro Dart Test"/' android/app/src/main/AndroidManifest.xml
+          bash scripts/fetch_bg_remover_model.sh
+          flutter pub get
+          dart run flutter_launcher_icons
+          bash scripts/retry_dependency_download.sh flutter build apk --release
+          stat -c %s build/app/outputs/flutter-apk/app-release.apk > "$RUNNER_TEMP/baseline"
+      - name: Generate Canvas geometry from the verified originals
+        run: |
+          python -m pip install vtracer==1.0.0 Pillow
+          python tool/unified_artwork/prepare.py
+          flutter pub get
+      - name: Build the combined experimental APK
+        run: bash scripts/retry_dependency_download.sh flutter build apk --release --dart-define=VOTING_PRO_DART_TEST=true
+      - name: Verify APK and record measurements
+        run: |
+          p=build/app/outputs/flutter-apk/app-release.apk
+          bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$bt/apksigner" verify --verbose "$p"
+          "$bt/zipalign" -c -p 4 "$p"
+          "$bt/aapt" dump badging "$p" > "$RUNNER_TEMP/badging"
+          grep -F "package: name='com.awasigogera.votingpro.darttest'" "$RUNNER_TEMP/badging"
+          grep -F 'Voting Pro Dart Test' "$RUNNER_TEMP/badging"
+          for abi in arm64-v8a armeabi-v7a x86_64; do unzip -Z1 "$p" "lib/$abi/libapp.so"; done
+          python - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          apk = Path('build/app/outputs/flutter-apk/app-release.apk')
+          names = ZipFile(apk).namelist()
+          assert sum(n.endswith('.path.gz') for n in names) == 41
+          assert any(n.endswith('selfie_segmenter.tflite') for n in names)
+          assert not any('/assets/' in n and n.endswith('.png') and any('/'+g+'/' in n for g in ['templates','stylish_frames','a_letter_styles','b_letter_styles','tagra_muqabla_stickers']) for n in names)
+          PY
+          mkdir -p deliverable
+          cp "$p" deliverable/Voting-Pro-Dart-Test.apk
+          (cd deliverable && sha256sum *.apk) | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Baseline $(cat "$RUNNER_TEMP/baseline") bytes; candidate $(stat -c %s "$p") bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Voting-Pro-Dart-Test-APK
+          path: deliverable/*.apk
+          retention-days: 30
