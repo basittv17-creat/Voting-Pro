@@ -50,6 +50,9 @@ class _ProjectDirectoryProvider extends PathProviderPlatform {
     }
     return directory.path;
   }
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async => directory.path;
 }
 
 void main() {
