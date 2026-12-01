@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'services/project_image.dart';
 import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:async';
@@ -244,12 +243,16 @@ class Editor extends StatefulWidget {
 
 class _EditorState extends State<Editor> with WidgetsBindingObserver {
   static const String _projectSaveKey = 'voting_pro_project_v1';
+  static const String _projectBackupSaveKey = 'voting_pro_project_backup_v1';
   final GlobalKey<ScaffoldState> _editorScaffoldKey = GlobalKey<ScaffoldState>();
   Timer? _autoSaveTimer;
   // Serialize disk writes so overlapping autosaves/lifecycle saves cannot race.
   Future<void> _saveQueue = Future<void>.value();
   bool _isRestoringProject = true;
   bool _isRestartingProject = false;
+  final Set<String> _pendingProjectFiles = {};
+  final Set<String> _inFlightProjectFiles = {};
+  final Set<Future<void>> _inFlightProjectOperations = {};
 
   final picker = ImagePicker();
   final shot = ScreenshotController();
@@ -593,8 +596,157 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   Iterable<String> _imagePaths(Map<dynamic, dynamic> data) sync* {
     for (final key in ['imageA', 'imageB', 'inlineOriginalA', 'inlineOriginalB']) {
-      if (data[key] case final String path) yield path;
+      final path = data[key];
+      if (path is String && path.isNotEmpty) yield path;
     }
+  }
+
+  Map<String, dynamic>? _decodeProjectSnapshot(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final data = Map<String, dynamic>.from(decoded);
+      final version = data['version'];
+      if (version is num && (!version.isFinite || version > 1)) return null;
+      return data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String? _projectString(dynamic value) =>
+      value is String ? value : null;
+
+  String? _projectPath(dynamic value) =>
+      value is String && value.isNotEmpty ? value : null;
+
+  double? _projectNumber(dynamic value) =>
+      value is num && value.isFinite ? value.toDouble() : null;
+
+  bool? _projectBool(dynamic value) =>
+      value is bool ? value : null;
+
+  List<dynamic> _projectList(dynamic value) =>
+      value is List ? value : const <dynamic>[];
+
+  bool _isKnownSideLabel(dynamic value, {required bool sideA}) {
+    const aLabels = [
+      'assets/label_bars/a_side/A_Side_Style_1.png',
+      'assets/label_bars/a_side/A_Side_Style_2.png',
+      'assets/label_bars/a_side/A_Side_Style_3.png',
+      'assets/label_bars/a_side/A_Side_Style_4.png',
+      'assets/label_bars/a_side/A_Side_Style_5.png',
+    ];
+    const bLabels = [
+      'assets/label_bars/b_side/B_Side_Style_1.png',
+      'assets/label_bars/b_side/B_Side_Style_2.png',
+      'assets/label_bars/b_side/B_Side_Style_3.png',
+      'assets/label_bars/b_side/B_Side_Style_4.png',
+      'assets/label_bars/b_side/B_Side_Style_5.png',
+    ];
+    return sideA ? aLabels.contains(value) : bLabels.contains(value);
+  }
+
+  Map<String, dynamic> _sanitizeProjectData(Map<String, dynamic> source) {
+    final data = Map<String, dynamic>.from(source);
+    const listFields = [
+      'overlays', 'textOverlayIds', 'stickerOverlayIds',
+      'boldTextOverlayIds', 'italicTextOverlayIds',
+      'underlineTextOverlayIds', 'strikeTextOverlayIds',
+      'gradientTextOverlayIds', 'textBgGradients',
+      'disabledTextBackgrounds', 'tagraStickerOverlays', 'letterOverlays',
+    ];
+    for (final key in listFields) {
+      if (data.containsKey(key) && data[key] is! List) {
+        data[key] = <dynamic>[];
+      }
+    }
+    if (data['overlays'] is List) {
+      data['overlays'] =
+          (data['overlays'] as List).whereType<String>().toList();
+    }
+    const mapFields = [
+      'textPositions', 'textScales', 'textFonts', 'textAlignments',
+      'textLetterSpacings', 'textOpacities', 'textLineHeights',
+      'textOutlineWidths', 'textOutlineColors', 'textCurves',
+      'customFontPaths', 'textBgDesigns', 'textBgColors',
+      'textBgOpacities', 'textBgPaddings', 'textBgRadii',
+      'textBgBorders', 'textBgShadows', 'textColors',
+      'textGlowColors', 'textGlowStrengths', 'photoBackgrounds',
+      'photoScales', 'photoOffsets', 'templatePhotoScales',
+      'templatePhotoOffsets',
+    ];
+    for (final key in mapFields) {
+      if (data.containsKey(key) && data[key] is! Map) {
+        data[key] = <String, dynamic>{};
+      }
+    }
+    const stringFields = [
+      'imageA', 'imageB', 'inlineOriginalA', 'inlineOriginalB',
+      'leftVotingSticker', 'rightVotingSticker', 'selectedStylishFrame',
+      'selectedReadyMadeTemplate', 'aSideLabelText', 'bSideLabelText',
+      'selectedASideLabel', 'selectedBSideLabel', 'vsStyle',
+    ];
+    for (final key in stringFields) {
+      if (data.containsKey(key) && data[key] != null && data[key] is! String) {
+        data[key] = null;
+      }
+    }
+    const boolFields = ['templateANameEdited', 'templateBNameEdited', 'showVs'];
+    for (final key in boolFields) {
+      if (data.containsKey(key) && data[key] != null && data[key] is! bool) {
+        data[key] = null;
+      }
+    }
+    const numberFields = [
+      'background', 'frameColor', 'frameWidth', 'canvasRatio', 'vsScale',
+    ];
+    for (final key in numberFields) {
+      if (data.containsKey(key) &&
+          data[key] != null &&
+          _projectNumber(data[key]) == null) {
+        data[key] = null;
+      }
+    }
+
+    if (data['selectedStylishFrame'] is String &&
+        !stylishFrames.any((entry) => entry.$1 == data['selectedStylishFrame'])) {
+      data['selectedStylishFrame'] = null;
+    }
+    if (data['selectedASideLabel'] is String &&
+        !_isKnownSideLabel(data['selectedASideLabel'], sideA: true)) {
+      data['selectedASideLabel'] = null;
+    }
+    if (data['selectedBSideLabel'] is String &&
+        !_isKnownSideLabel(data['selectedBSideLabel'], sideA: false)) {
+      data['selectedBSideLabel'] = null;
+    }
+
+    if (data.containsKey('tagraStickerOverlays')) {
+      data['tagraStickerOverlays'] =
+          _projectList(data['tagraStickerOverlays'])
+              .whereType<Map<Object?, Object?>>()
+              .where((item) =>
+                  item['asset'] is String &&
+                  tagraStickerAssets.contains(item['asset']) &&
+                  (item['scale'] == null ||
+                      _projectNumber(item['scale']) != null))
+              .toList();
+    }
+    if (data.containsKey('letterOverlays')) {
+      data['letterOverlays'] = _projectList(data['letterOverlays'])
+          .whereType<Map<Object?, Object?>>()
+          .where((item) =>
+              item['asset'] is String &&
+              (aStyleAssets.contains(item['asset']) ||
+                  bStyleAssets.contains(item['asset'])) &&
+              (item['sideA'] == null || item['sideA'] is bool) &&
+              (item['scale'] == null ||
+                  _projectNumber(item['scale']) != null))
+          .toList();
+    }
+    return data;
   }
 
   Set<String> _browserPaths(Map<dynamic, dynamic> data) {
@@ -603,7 +755,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     return {
       ...images,
       for (final path in images) '$path.history',
-      if (fonts is Map) ...fonts.values.whereType<String>(),
+      if (fonts is Map)
+        ...fonts.values.whereType<String>().where((path) => path.isNotEmpty),
     };
   }
 
@@ -627,12 +780,51 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _cleanupOrphanedProjectFiles(
+    Map<String, dynamic> current,
+    Map<String, dynamic>? backup,
+  ) async {
+    final retained = <String>{
+      ..._imagePaths(current),
+      ..._imagePaths(backup ?? <String, dynamic>{}),
+    };
+    final obsolete = <String>{};
+    final dir = await _projectDirectory();
+    final docs = await cutoutDirectory();
+    final projectImage = RegExp(
+      r'^(?:snapshot_[A-Za-z]+_|inline_original_[ab]_|side_[ab]_)[0-9]+\.[a-z0-9]+$',
+    );
+    final cutoutImage = RegExp(r'^voting_pro_cutout_[0-9]+\.png$');
+
+    Future<void> collect(Directory directory, RegExp pattern) async {
+      if (!await directory.exists()) return;
+      await for (final entity in directory.list(followLinks: false)) {
+        if (entity is File &&
+            pattern.hasMatch(entity.uri.pathSegments.last) &&
+            !retained.contains(entity.path)) {
+          obsolete.add(entity.path);
+        }
+      }
+    }
+
+    await collect(dir, projectImage);
+    if (docs.path != dir.path) await collect(docs, cutoutImage);
+    await _cleanProjectImages(obsolete);
+  }
+
   List<double> _offsetJson(Offset value) => <double>[value.dx, value.dy];
 
   Offset _offsetFromJson(dynamic value, [Offset fallback = Offset.zero]) {
     if (value is List && value.length >= 2 &&
         value[0] is num && value[1] is num) {
-      return Offset((value[0] as num).toDouble(), (value[1] as num).toDouble());
+      final dx = _projectNumber(value[0]);
+      final dy = _projectNumber(value[1]);
+      if (dx != null && dy != null) {
+        return Offset(
+          dx.clamp(-100000.0, 100000.0).toDouble(),
+          dy.clamp(-100000.0, 100000.0).toDouble(),
+        );
+      }
     }
     return fallback;
   }
@@ -778,8 +970,18 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       }
       final prefs = await SharedPreferences.getInstance();
       final previous = _durableSnapshot;
+      final previousBackupRaw = prefs.getString(_projectBackupSaveKey);
+      final previousBackup = _decodeProjectSnapshot(previousBackupRaw);
       final snapshot = jsonEncode(data);
       if (snapshot != previous || _saveFailed) {
+        if (snapshot != previous && previous != null) {
+          if (!await prefs.setString(_projectBackupSaveKey, previous)) {
+            throw StateError('Backup snapshot write failed');
+          }
+        }
+        final nextBackup = snapshot != previous
+            ? _decodeProjectSnapshot(previous) ?? previousBackup
+            : previousBackup;
         final browserPaths = <String>{...current};
         final savedFonts = data['customFontPaths'] as Map<String, dynamic>;
         browserPaths.addAll(savedFonts.values.whereType<String>());
@@ -788,6 +990,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             final history = MaskHistory.sidecar(projectFile(path));
             if (await history.exists()) browserPaths.add(history.path);
           }
+          if (nextBackup != null) {
+            for (final path in _browserPaths(nextBackup)) {
+              if (await projectFile(path).exists()) browserPaths.add(path);
+            }
+          }
           await persistBrowserFiles(browserPaths);
         }
         if (!await prefs.setString(_projectSaveKey, snapshot)) {
@@ -795,19 +1002,32 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         }
         _durableSnapshot = snapshot;
         try {
-          if (previous != null) {
-            final old = jsonDecode(previous);
-            if (old is Map) {
-              final obsolete = _imagePaths(old).toSet()..removeAll(current);
-              obsolete.removeAll([a?.path, b?.path, ..._inlineOriginalPhotos.values.map((f) => f.path)].whereType<String>());
-              await _cleanProjectImages(obsolete);
-              if (kIsWeb) {
-                await removeBrowserFiles(_browserPaths(old).difference(browserPaths));
-              }
-            }
+          final activeImages = [
+            a, b, ..._inlineOriginalPhotos.values,
+          ].whereType<File>().map((file) => file.path);
+          final retainedImages = <String>{
+            ...current,
+            ..._imagePaths(nextBackup ?? <String, dynamic>{}),
+            ...activeImages,
+            ..._inFlightProjectFiles,
+          };
+          final obsolete = <String>{
+            ..._imagePaths(previousBackup ?? <String, dynamic>{}),
+          }..removeAll(retainedImages);
+          obsolete.addAll(_pendingProjectFiles.difference(retainedImages));
+          await _cleanProjectImages(obsolete);
+          _pendingProjectFiles
+            ..removeAll(obsolete)
+            ..removeAll(current);
+          if (kIsWeb) {
+            final obsoleteBrowser = _browserPaths(
+              previousBackup ?? <String, dynamic>{},
+            ).difference(browserPaths)
+              ..removeWhere((path) => path.contains('/custom_font_'));
+            await removeBrowserFiles(obsoleteBrowser);
           }
         } catch (_) {
-          // The new snapshot is already durable.
+          // The new snapshot and its one-generation backup are already durable.
         }
       }
       _saveFailed = false;
@@ -826,19 +1046,49 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   }
 
   Future<void> _restoreProject() async {
+    var recoveredPrevious = false;
+    var repairedFields = false;
+    var shouldRewrite = false;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_projectSaveKey);
-      if (raw == null || raw.isEmpty) return;
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) return;
-      final data = Map<String, dynamic>.from(decoded);
-      _durableSnapshot = raw;
-      if (kIsWeb) {
-        await restoreBrowserFiles(_browserPaths(data));
+      final primaryRaw = prefs.getString(_projectSaveKey);
+      final backupRaw = prefs.getString(_projectBackupSaveKey);
+      final backupData = _decodeProjectSnapshot(backupRaw);
+      if ((primaryRaw == null || primaryRaw.isEmpty) &&
+          backupData == null) return;
+
+      var raw = primaryRaw;
+      var decoded = _decodeProjectSnapshot(primaryRaw);
+      if (decoded == null) {
+        decoded = backupData;
+        if (decoded == null) {
+          if (mounted) {
+            msg('Saved project could not be restored. Your saved data has been kept.');
+          }
+          return;
+        }
+        raw = backupRaw;
+        recoveredPrevious = true;
       }
-      final imageAPath = data['imageA'] as String?;
-      final imageBPath = data['imageB'] as String?;
+      final data = _sanitizeProjectData(decoded);
+      repairedFields = jsonEncode(data) != jsonEncode(decoded);
+      shouldRewrite = recoveredPrevious || repairedFields;
+      _durableSnapshot = raw;
+      if (recoveredPrevious && raw != null) {
+        await prefs.setString(_projectSaveKey, raw);
+      }
+      if (kIsWeb) {
+        await restoreBrowserFiles({
+          ..._browserPaths(data),
+          if (backupData != null) ..._browserPaths(backupData),
+        });
+      }
+      if (_imagePaths(data).isNotEmpty ||
+          (backupData != null && _imagePaths(backupData).isNotEmpty)) {
+        await _cleanupOrphanedProjectFiles(data, backupData);
+      }
+      final imageAPath = _projectPath(data['imageA']);
+      final imageBPath = _projectPath(data['imageB']);
       final imageA = imageAPath == null ? null : projectFile(imageAPath);
       final imageB = imageBPath == null ? null : projectFile(imageBPath);
 
@@ -850,23 +1100,23 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         _inlineOriginalPhotos.clear();
         for (final side in [true, false]) {
           final path = data[side ? 'inlineOriginalA' : 'inlineOriginalB'];
-          if (path is String && projectFile(path).existsSync() && (side ? a : b) != null) {
+          if (path is String && path.isNotEmpty && projectFile(path).existsSync() && (side ? a : b) != null) {
             _inlineOriginalPhotos[side] = projectFile(path);
           }
         }
-        background = Color((data['background'] as num?)?.toInt() ?? const Color(0xFF000000).value);
-        frameColor = Color((data['frameColor'] as num?)?.toInt() ?? gold.value);
-        frameWidth = (data['frameWidth'] as num?)?.toDouble() ?? 3;
-        canvasRatio = (data['canvasRatio'] as num?)?.toDouble() ?? 4 / 3;
+        background = Color((_projectNumber(data['background'])?.toInt() ?? const Color(0xFF000000).value).clamp(0, 0xffffffff).toInt());
+        frameColor = Color((_projectNumber(data['frameColor'])?.toInt() ?? gold.value).clamp(0, 0xffffffff).toInt());
+        frameWidth = (_projectNumber(data['frameWidth']) ?? 3).clamp(0.0, 24.0).toDouble();
+        canvasRatio = (_projectNumber(data['canvasRatio']) ?? 4 / 3).clamp(0.5, 3.0).toDouble();
         overlays
           ..clear()
-          ..addAll((data['overlays'] as List? ?? const []).whereType<String>());
+          ..addAll((_projectList(data['overlays'])).whereType<String>());
         textOverlayIds
           ..clear()
-          ..addAll((data['textOverlayIds'] as List? ?? const []).whereType<num>().map((v) => v.toInt()));
+          ..addAll((_projectList(data['textOverlayIds'])).whereType<num>().map((v) => v.toInt()));
         stickerOverlayIds
           ..clear()
-          ..addAll((data['stickerOverlayIds'] as List? ?? const []).whereType<num>().map((v) => v.toInt()));
+          ..addAll((_projectList(data['stickerOverlayIds'])).whereType<num>().map((v) => v.toInt()));
         textPositions.clear();
         final positions = data['textPositions'];
         if (positions is Map) {
@@ -880,7 +1130,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (scales is Map) {
           for (final entry in scales.entries) {
             final index = int.tryParse(entry.key.toString());
-            if (index != null && entry.value is num) textScales[index] = (entry.value as num).toDouble();
+            if (index != null && _projectNumber(entry.value) != null) textScales[index] = (entry.value as num).toDouble();
           }
         }
         textFonts.clear();
@@ -906,30 +1156,30 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (savedSpacings is Map) {
           for (final entry in savedSpacings.entries) {
             final index = int.tryParse(entry.key.toString());
-            if (index != null && entry.value is num) {
+            if (index != null && _projectNumber(entry.value) != null) {
               textLetterSpacings[index] = (entry.value as num).toDouble().clamp(-1.0, 8.0).toDouble();
             }
           }
         }
         boldTextOverlayIds
           ..clear()
-          ..addAll((data['boldTextOverlayIds'] as List? ?? const []).whereType<num>().map((v) => v.toInt()));
+          ..addAll((_projectList(data['boldTextOverlayIds'])).whereType<num>().map((v) => v.toInt()));
 
         italicTextOverlayIds
           ..clear()
-          ..addAll((data['italicTextOverlayIds'] as List? ?? const []).whereType<num>().map((v) => v.toInt()));
+          ..addAll((_projectList(data['italicTextOverlayIds'])).whereType<num>().map((v) => v.toInt()));
         underlineTextOverlayIds
           ..clear()
-          ..addAll((data['underlineTextOverlayIds'] as List? ?? const []).whereType<num>().map((v) => v.toInt()));
+          ..addAll((_projectList(data['underlineTextOverlayIds'])).whereType<num>().map((v) => v.toInt()));
         strikeTextOverlayIds
           ..clear()
-          ..addAll((data['strikeTextOverlayIds'] as List? ?? const []).whereType<num>().map((v) => v.toInt()));
+          ..addAll((_projectList(data['strikeTextOverlayIds'])).whereType<num>().map((v) => v.toInt()));
         textOpacities.clear();
         final storedOpacities = data['textOpacities'];
         if (storedOpacities is Map) {
           for (final entry in storedOpacities.entries) {
             final index = int.tryParse(entry.key.toString());
-            if (index != null && entry.value is num) {
+            if (index != null && _projectNumber(entry.value) != null) {
               textOpacities[index] = (entry.value as num).toDouble().clamp(0.1, 1.0).toDouble();
             }
           }
@@ -939,7 +1189,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (storedLineHeights is Map) {
           for (final entry in storedLineHeights.entries) {
             final index = int.tryParse(entry.key.toString());
-            if (index != null && entry.value is num) {
+            if (index != null && _projectNumber(entry.value) != null) {
               textLineHeights[index] = (entry.value as num).toDouble().clamp(0.8, 2.5).toDouble();
             }
           }
@@ -950,7 +1200,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (savedStrokeWidths is Map) {
           for (final entry in savedStrokeWidths.entries) {
             final index = int.tryParse(entry.key.toString());
-            if (index != null && entry.value is num) {
+            if (index != null && _projectNumber(entry.value) != null) {
               textOutlineWidths[index] = (entry.value as num).toDouble().clamp(0.0, 8.0).toDouble();
             }
           }
@@ -960,8 +1210,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (savedStrokeColors is Map) {
           for (final entry in savedStrokeColors.entries) {
             final index = int.tryParse(entry.key.toString());
-            if (index != null && entry.value is num) {
-              textOutlineColors[index] = Color((entry.value as num).toInt());
+            if (index != null && _projectNumber(entry.value) != null) {
+              textOutlineColors[index] = Color((entry.value as num).toInt().clamp(0, 0xffffffff).toInt());
             }
           }
         }
@@ -970,14 +1220,14 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (savedCurves is Map) {
           for (final entry in savedCurves.entries) {
             final index = int.tryParse(entry.key.toString());
-            if (index != null && entry.value is num) {
+            if (index != null && _projectNumber(entry.value) != null) {
               textCurves[index] = (entry.value as num).toDouble().clamp(-1.0, 1.0).toDouble();
             }
           }
         }
         gradientTextOverlayIds
           ..clear()
-          ..addAll((data['gradientTextOverlayIds'] as List? ?? const []).whereType<num>().map((v) => v.toInt()));
+          ..addAll((_projectList(data['gradientTextOverlayIds'])).whereType<num>().map((v) => v.toInt()));
         customFontPaths.clear();
         final savedCustomFonts = data['customFontPaths'];
         if (savedCustomFonts is Map) {
@@ -1008,7 +1258,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           if (saved is Map) {
             for (final e in saved.entries) {
               final i = int.tryParse(e.key.toString());
-              if (i != null && e.value is num) textBgColors[i] = Color((e.value as num).toInt());
+              if (i != null && _projectNumber(e.value) != null) textBgColors[i] = Color((e.value as num).toInt().clamp(0, 0xffffffff).toInt());
             }
           }
         }
@@ -1018,7 +1268,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           if (saved is Map) {
             for (final e in saved.entries) {
               final i = int.tryParse(e.key.toString());
-              if (i != null && e.value is num) {
+              if (i != null && _projectNumber(e.value) != null) {
                 dest[i] = (e.value as num).toDouble().clamp(0.0, max).toDouble();
               }
             }
@@ -1033,17 +1283,17 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         readBgValues('textBgShadows', textBgShadows, 24);
         _disabledTextBackgrounds
           ..clear()
-          ..addAll((data['disabledTextBackgrounds'] as List? ?? const [])
+          ..addAll((_projectList(data['disabledTextBackgrounds']))
               .whereType<int>());
         textBgGradients..clear()..addAll(
-          (data['textBgGradients'] as List? ?? const []).whereType<num>().map((e) => e.toInt()));
+          (_projectList(data['textBgGradients'])).whereType<num>().map((e) => e.toInt()));
         textColors.clear();
         final colors = data['textColors'];
         if (colors is Map) {
           for (final entry in colors.entries) {
             final index = int.tryParse(entry.key.toString());
-            if (index != null && entry.value is num) {
-              textColors[index] = Color((entry.value as num).toInt());
+            if (index != null && _projectNumber(entry.value) != null) {
+              textColors[index] = Color((entry.value as num).toInt().clamp(0, 0xffffffff).toInt());
             }
           }
         }
@@ -1053,8 +1303,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (savedGlowColors is Map) {
           for (final entry in savedGlowColors.entries) {
             final index = int.tryParse(entry.key.toString());
-            if (index != null && entry.value is num) {
-              textGlowColors[index] = Color((entry.value as num).toInt());
+            if (index != null && _projectNumber(entry.value) != null) {
+              textGlowColors[index] = Color((entry.value as num).toInt().clamp(0, 0xffffffff).toInt());
             }
           }
         }
@@ -1064,7 +1314,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (savedGlowStrengths is Map) {
           for (final entry in savedGlowStrengths.entries) {
             final index = int.tryParse(entry.key.toString());
-            if (index != null && entry.value is num) {
+            if (index != null && _projectNumber(entry.value) != null) {
               textGlowStrengths[index] =
                   (entry.value as num).toDouble().clamp(0.0, 200.0).toDouble();
             }
@@ -1072,52 +1322,52 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         }
         tagraStickerOverlays
           ..clear()
-          ..addAll((data['tagraStickerOverlays'] as List? ?? const []).whereType<Map<Object?, Object?>>().map((item) {
+          ..addAll((_projectList(data['tagraStickerOverlays'])).whereType<Map<Object?, Object?>>().map((item) {
             final overlay = _TagraStickerOverlay(asset: item['asset'] as String);
             overlay.position = _offsetFromJson(item['position']);
-            overlay.scale = (item['scale'] as num?)?.toDouble() ?? 1.0;
+            overlay.scale = (_projectNumber(item['scale']) ?? 1.0).clamp(0.1, 8.0).toDouble();
             return overlay;
           }));
         letterOverlays
           ..clear()
-          ..addAll((data['letterOverlays'] as List? ?? const []).whereType<Map<Object?, Object?>>().map((item) {
+          ..addAll((_projectList(data['letterOverlays'])).whereType<Map<Object?, Object?>>().map((item) {
             final overlay = _LetterStyleOverlay(asset: item['asset'] as String, sideA: item['sideA'] as bool? ?? true);
             overlay.position = _offsetFromJson(item['position'], const Offset(30, 30));
-            overlay.scale = (item['scale'] as num?)?.toDouble() ?? 1.0;
+            overlay.scale = (_projectNumber(item['scale']) ?? 1.0).clamp(0.1, 8.0).toDouble();
             return overlay;
           }));
         leftVotingSticker = VotingStickerCatalog.migrate(
-          data['leftVotingSticker'] as String?,
+          _projectString(data['leftVotingSticker']),
         );
         rightVotingSticker = VotingStickerCatalog.migrate(
-          data['rightVotingSticker'] as String?,
+          _projectString(data['rightVotingSticker']),
         );
-        selectedStylishFrame = data['selectedStylishFrame'] as String?;
-        selectedReadyMadeTemplate = data['selectedReadyMadeTemplate'] as String?;
-        _templateANameEdited = data['templateANameEdited'] as bool? ?? false;
-        _templateBNameEdited = data['templateBNameEdited'] as bool? ?? false;
-        aSideLabelText = data['aSideLabelText'] as String? ?? 'A SIDE';
-        bSideLabelText = data['bSideLabelText'] as String? ?? 'B SIDE';
+        selectedStylishFrame = _projectString(data['selectedStylishFrame']);
+        selectedReadyMadeTemplate = _projectString(data['selectedReadyMadeTemplate']);
+        _templateANameEdited = _projectBool(data['templateANameEdited']) ?? false;
+        _templateBNameEdited = _projectBool(data['templateBNameEdited']) ?? false;
+        aSideLabelText = _projectString(data['aSideLabelText']) ?? 'A SIDE';
+        bSideLabelText = _projectString(data['bSideLabelText']) ?? 'B SIDE';
         aSideLabelPosition = _offsetFromJson(data['aSideLabelPosition']);
-        selectedASideLabel = data['selectedASideLabel'] as String?;
-        selectedBSideLabel = data['selectedBSideLabel'] as String?;
-        showVs = data['showVs'] as bool? ?? true;
+        selectedASideLabel = _projectString(data['selectedASideLabel']);
+        selectedBSideLabel = _projectString(data['selectedBSideLabel']);
+        showVs = _projectBool(data['showVs']) ?? true;
         vsOffset = _offsetFromJson(data['vsOffset']);
-        vsScale = (data['vsScale'] as num?)?.toDouble() ?? 1.0;
-        vsStyle = data['vsStyle'] as String? ?? 'Classic';
+        vsScale = (_projectNumber(data['vsScale']) ?? 1.0).clamp(0.25, 5.0).toDouble();
+        vsStyle = _projectString(data['vsStyle']) ?? 'Classic';
         final photoBackgrounds = data['photoBackgrounds'];
         if (photoBackgrounds is Map) {
           for (final sideA in [true, false]) {
             final preset = photoBackgrounds[sideA ? 'a' : 'b'];
-            if (_photoPalettes.containsKey(preset) || PhotoScene.byId.containsKey(preset)) {
+            if (preset is String && (_photoPalettes.containsKey(preset) || PhotoScene.byId.containsKey(preset))) {
               _photoBackgrounds[sideA] = preset as String;
             }
           }
         }
         final photoScales = data['photoScales'];
         if (photoScales is Map) {
-          _photoScales[true] = (photoScales['a'] as num?)?.toDouble() ?? 1.0;
-          _photoScales[false] = (photoScales['b'] as num?)?.toDouble() ?? 1.0;
+          _photoScales[true] = (_projectNumber(photoScales['a']) ?? 1.0).clamp(1.0, 5.0).toDouble();
+          _photoScales[false] = (_projectNumber(photoScales['b']) ?? 1.0).clamp(1.0, 5.0).toDouble();
         }
         final photoOffsets = data['photoOffsets'];
         if (photoOffsets is Map) {
@@ -1128,9 +1378,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         final templatePhotoScales = data['templatePhotoScales'];
         if (templatePhotoScales is Map) {
           _templatePhotoScales[true] =
-              (templatePhotoScales['a'] as num?)?.toDouble() ?? 1.0;
+              (_projectNumber(templatePhotoScales['a']) ?? 1.0).clamp(0.65, 7.0).toDouble();
           _templatePhotoScales[false] =
-              (templatePhotoScales['b'] as num?)?.toDouble() ?? 1.0;
+              (_projectNumber(templatePhotoScales['b']) ?? 1.0).clamp(0.65, 7.0).toDouble();
         }
         final templatePhotoOffsets = data['templatePhotoOffsets'];
         if (templatePhotoOffsets is Map) {
@@ -1157,10 +1407,18 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
         showTextTools = false;
       });
+      if (recoveredPrevious) {
+        msg('Recovered the previous saved project. Some recent changes may be missing.');
+      } else if (repairedFields) {
+        msg('Some damaged project settings were reset. Your poster content was preserved.');
+      }
     } catch (_) {
-      // Ignore an invalid old save and open a clean editor.
+      if (mounted) {
+        msg('Saved project could not be fully restored. Your saved data has been kept.');
+      }
     } finally {
       _isRestoringProject = false;
+      if (shouldRewrite && mounted) unawaited(_saveProject());
     }
   }
 
@@ -1184,16 +1442,26 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     _isRestartingProject = true;
     _autoSaveTimer?.cancel();
     try {
-      // Wait for pending autosaves before removing the old project.
+      // Wait for autosaves and in-flight project file writes before cleanup.
+      await _saveQueue;
+      if (_inFlightProjectOperations.isNotEmpty) {
+        await Future.wait(_inFlightProjectOperations.toList());
+      }
       await _saveQueue;
       final prefs = await SharedPreferences.getInstance();
       if (_durableSnapshot case final String snapshot) {
-        final old = jsonDecode(snapshot);
-        if (old is Map) {
+        final old = _decodeProjectSnapshot(snapshot);
+        if (old != null) {
           oldImages.addAll(_imagePaths(old));
           if (kIsWeb) oldBrowserPaths.addAll(_browserPaths(old));
         }
       }
+      final backup = _decodeProjectSnapshot(prefs.getString(_projectBackupSaveKey));
+      if (backup != null) {
+        oldImages.addAll(_imagePaths(backup));
+        if (kIsWeb) oldBrowserPaths.addAll(_browserPaths(backup));
+      }
+      await prefs.remove(_projectBackupSaveKey);
       if (!await prefs.remove(_projectSaveKey)) {
         throw StateError('Could not remove the saved project');
       }
@@ -1209,6 +1477,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       if (kIsWeb) await removeBrowserFiles(oldBrowserPaths);
       final dir = await _projectDirectory();
       if (await dir.exists()) await dir.delete(recursive: true);
+      _pendingProjectFiles.clear();
+      _inFlightProjectFiles.clear();
     } catch (_) {
       // The saved project was cleared. Leftover files cannot restore it.
     }
@@ -1540,7 +1810,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     bool Function()? isCurrent,
     bool keepRemoverOpen = false,
   }) async {
-    bool canApply() => mounted && (isCurrent?.call() ?? true);
+    bool canApply() =>
+        mounted && !_isRestartingProject && (isCurrent?.call() ?? true);
     try {
       final x = await picker.pickImage(
         source: ImageSource.gallery,
@@ -1548,26 +1819,35 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         maxWidth: 2400,
         maxHeight: 2400,
       );
-      if (x != null && canApply()) {
+      if (x == null || !canApply()) return;
+
+      final operationDone = Completer<void>();
+      _inFlightProjectOperations.add(operationDone.future);
+      File? createdFile;
+      String? targetPath;
+      var applied = false;
+      try {
         final projectDir = await _projectDirectory();
         final extension = x.name.contains('.')
             ? x.name.split('.').last.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '')
             : 'jpg';
         final uniqueName =
             '${sideA ? 'side_a' : 'side_b'}_${DateTime.now().microsecondsSinceEpoch}.${extension.isEmpty ? 'jpg' : extension}';
-        final newImageFile =
-            kIsWeb
-                ? await projectFile('${projectDir.path}/$uniqueName').writeAsBytes(await x.readAsBytes())
-                : await File(x.path).copy('${projectDir.path}/$uniqueName');
-        if (!canApply()) {
-          await newImageFile.delete();
-          return;
-        }
+        targetPath = '${projectDir.path}/$uniqueName';
+        _inFlightProjectFiles.add(targetPath);
+        final newImageFile = kIsWeb
+            ? await projectFile(targetPath).writeAsBytes(await x.readAsBytes())
+            : await File(x.path).copy(targetPath);
+        createdFile = newImageFile;
+        if (!canApply()) return;
         if (!kIsWeb) await FileImage(newImageFile).evict();
-        if (!canApply()) {
-          await newImageFile.delete();
-          return;
+        if (!canApply()) return;
+
+        final previousPhoto = sideA ? a : b;
+        if (previousPhoto != null) {
+          _pendingProjectFiles.add(previousPhoto.path);
         }
+        _pendingProjectFiles.add(newImageFile.path);
         setState(() {
           if (sideA) {
             a = newImageFile;
@@ -1598,6 +1878,19 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             _selectCanvasObject(templatePhotoSideA: sideA);
           }
         });
+        applied = true;
+      } finally {
+        if (targetPath != null) _inFlightProjectFiles.remove(targetPath);
+        try {
+          if (!applied && targetPath != null) {
+            _pendingProjectFiles.remove(targetPath);
+            final unfinished = createdFile ?? projectFile(targetPath);
+            if (await unfinished.exists()) await unfinished.delete();
+          }
+        } finally {
+          operationDone.complete();
+          _inFlightProjectOperations.remove(operationDone.future);
+        }
       }
     } catch (_) {
       if (canApply()) msg('Could not select the photo.');
@@ -3501,9 +3794,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     final revision = _textSelectionRevision;
     bool isCurrent() =>
         mounted &&
+        !_isRestartingProject &&
         _selectedTextForEditing == index &&
         _textSelectionRevision == revision;
     File? staged;
+    Completer<void>? operationDone;
     var committed = false;
     try {
       final result = await FilePicker.platform.pickFiles(
@@ -3533,6 +3828,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       final extension = isOpenType ? 'otf' : 'ttf';
       final path = '${dir.path}/custom_font_$stamp.$extension';
       if (!isCurrent()) return;
+      operationDone = Completer<void>();
+      _inFlightProjectOperations.add(operationDone.future);
       await ui.loadFontFromList(bytes, fontFamily: family);
       if (!isCurrent()) return;
       final file = projectFile(path);
@@ -3550,12 +3847,20 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     } catch (_) {
       if (isCurrent()) msg('Font import failed.');
     } finally {
-      final file = staged;
-      if (file != null && !committed) {
-        try {
-          await file.delete();
-        } on FileSystemException {
-          // A failed write may leave no file to remove.
+      try {
+        final file = staged;
+        if (file != null && !committed) {
+          try {
+            await file.delete();
+          } on FileSystemException {
+            // A failed write may leave no file to remove.
+          }
+        }
+      } finally {
+        final operation = operationDone;
+        if (operation != null) {
+          operation.complete();
+          _inFlightProjectOperations.remove(operation.future);
         }
       }
     }
