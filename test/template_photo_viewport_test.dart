@@ -111,6 +111,62 @@ void main() {
     );
   });
 
+  testWidgets(
+    'interactive zoom updates locally without rebuilding the parent',
+    (tester) async {
+      final directory = Directory.systemTemp.createTempSync('photo-zoom-');
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final file = File('${directory.path}/photo.png')
+        ..writeAsBytesSync(img.encodePng(
+          img.Image(width: 160, height: 120, numChannels: 4),
+        ));
+
+      var parentBuilds = 0;
+      final scales = <double>[];
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) {
+            parentBuilds++;
+            return Center(
+              child: SizedBox(
+                width: 200,
+                height: 120,
+                child: TemplatePhotoViewport(
+                  file: file,
+                  scale: 1,
+                  interactive: true,
+                  onTransform: (scale, offset) => scales.add(scale),
+                ),
+              ),
+            );
+          },
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final buildsBeforeGesture = parentBuilds;
+      final bounds = tester.getRect(find.byType(TemplatePhotoViewport));
+      final first = await tester.startGesture(
+        Offset(bounds.center.dx - 20, bounds.center.dy),
+        pointer: 1,
+      );
+      final second = await tester.startGesture(
+        Offset(bounds.center.dx + 20, bounds.center.dy),
+        pointer: 2,
+      );
+      await first.moveTo(Offset(bounds.center.dx - 40, bounds.center.dy));
+      await second.moveTo(Offset(bounds.center.dx + 40, bounds.center.dy));
+      await tester.pump();
+      expect(scales, isNotEmpty);
+      expect(scales.last, greaterThan(1));
+      expect(parentBuilds, buildsBeforeGesture);
+      await first.up();
+      await second.up();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('releases image stream listeners across 50 source replacements',
       (tester) async {
     final directory = Directory.systemTemp.createTempSync('photo-stream-');

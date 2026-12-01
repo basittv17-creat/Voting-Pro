@@ -1360,7 +1360,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           for (final sideA in [true, false]) {
             final preset = photoBackgrounds[sideA ? 'a' : 'b'];
             if (preset is String && (_photoPalettes.containsKey(preset) || PhotoScene.byId.containsKey(preset))) {
-              _photoBackgrounds[sideA] = preset as String;
+              _photoBackgrounds[sideA] = preset;
             }
           }
         }
@@ -6281,10 +6281,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               onTransform: (scale, offset) {
                 if (_textOwnsCanvasGestures ||
                     _selectedPhotoSideA != sideA) return;
-                setState(() {
-                  _photoScales[sideA] = scale;
-                  _photoOffsets[sideA] = offset;
-                });
+                _photoScales[sideA] = scale;
+                _photoOffsets[sideA] = offset;
+                _scheduleProjectSave();
               },
               imageBuilder: (image, viewport) {
                 if (brush == null || !brush.manualBrush || isExportingPoster) {

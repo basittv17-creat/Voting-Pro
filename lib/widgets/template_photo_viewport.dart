@@ -93,6 +93,8 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
   ImageStreamListener? _imageListener;
   int _imageGeneration = 0;
   Size? _sourceSize;
+  late double _localScale;
+  late Offset _localOffset;
   double _startScale = 1;
   Offset _startOffset = Offset.zero;
   Offset _startFocalPoint = Offset.zero;
@@ -104,6 +106,8 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
   @override
   void initState() {
     super.initState();
+    _localScale = _scale(widget.scale);
+    _localOffset = widget.offset;
   }
 
   @override
@@ -117,7 +121,16 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.file?.path != widget.file?.path) {
       _sourceSize = null;
+      _localScale = _scale(widget.scale);
+      _localOffset = widget.offset;
       _resolveImage();
+      return;
+    }
+    if (oldWidget.scale != widget.scale) {
+      _localScale = _scale(widget.scale);
+    }
+    if (oldWidget.offset != widget.offset) {
+      _localOffset = widget.offset;
     }
   }
 
@@ -189,7 +202,7 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final viewport = constraints.biggest;
-      final scale = _scale(widget.scale);
+      final scale = _scale(_localScale);
       final source = _sourceSize ?? viewport;
       final visibleOffset = widget.file == null
           ? Offset.zero
@@ -197,7 +210,7 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
               viewportSize: viewport,
               sourceSize: source,
               scale: scale,
-              offset: widget.offset,
+              offset: _localOffset,
             );
 
       Widget content = ClipRRect(
@@ -251,6 +264,10 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
               scale: nextScale,
               offset: rawOffset,
             );
+            setState(() {
+              _localScale = nextScale;
+              _localOffset = nextOffset;
+            });
             widget.onTransform!(nextScale, nextOffset);
           } : null,
           child: content,
