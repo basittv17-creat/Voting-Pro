@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:voting_pro/app_language.dart';
 import 'package:voting_pro/main.dart';
 import 'package:voting_pro/widgets/photo_background_settings.dart';
@@ -12,6 +14,18 @@ import 'package:voting_pro/widgets/photo_scene.dart';
 import 'package:voting_pro/widgets/template_photo_viewport.dart';
 
 const _projectKey = 'voting_pro_project_v1';
+
+class _TestProjectDirectoryProvider extends PathProviderPlatform {
+  _TestProjectDirectoryProvider(this.directory);
+  final Directory directory;
+
+  @override
+  Future<String?> getApplicationSupportPath() async => directory.path;
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async => directory.path;
+}
+
 
 Future<void> _waitForProjectRestore(WidgetTester tester) async {
   final editor = tester.state(find.byType(Editor)) as dynamic;
@@ -49,6 +63,9 @@ void main() {
     addTearDown(() => directory.deleteSync(recursive: true));
     final photoA = _transparentPhoto(directory, 'photo-a', 220);
     final photoB = _transparentPhoto(directory, 'photo-b', 40);
+    final oldPathProvider = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _TestProjectDirectoryProvider(directory);
+    addTearDown(() => PathProviderPlatform.instance = oldPathProvider);
 
     SharedPreferences.setMockInitialValues({
       _projectKey: jsonEncode({
@@ -103,6 +120,9 @@ void main() {
     addTearDown(() => directory.deleteSync(recursive: true));
     final photoA = _transparentPhoto(directory, 'photo-a', 220);
     final photoB = _transparentPhoto(directory, 'photo-b', 40);
+    final oldPathProvider = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _TestProjectDirectoryProvider(directory);
+    addTearDown(() => PathProviderPlatform.instance = oldPathProvider);
     const templates = [
       'royal_a_vs_b_battle',
       'tagra_muqabla',
