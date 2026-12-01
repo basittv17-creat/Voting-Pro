@@ -12,6 +12,7 @@ import 'package:voting_pro/main.dart' as voting_pro;
 import 'package:voting_pro/widgets/bg_remover_page.dart';
 import 'package:voting_pro/widgets/photo_scene.dart';
 import 'package:voting_pro/widgets/photo_background_settings.dart';
+import 'package:voting_pro/widgets/template_photo_viewport.dart';
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -100,16 +101,14 @@ void main() {
       mark('screenshot-complete:$filename');
     }
 
-    Finder imageFor(String side) => find.byWidgetPredicate(
-          (widget) =>
-              widget is Image &&
-              widget.key is ValueKey<String> &&
-              (widget.key! as ValueKey<String>).value.startsWith(
-                    'editor-photo-$side-',
-                  ),
+    Finder viewportFor(String side) =>
+        find.byKey(ValueKey('editor-photo-viewport-$side'));
+    Finder imageFor(String side) => find.descendant(
+          of: viewportFor(side),
+          matching: find.byType(Image),
         );
     String pathOf(String side) =>
-        (tester.widget<Image>(imageFor(side)).image as FileImage).file.path;
+        tester.widget<TemplatePhotoViewport>(viewportFor(side)).file!.path;
 
     await capture('photo-01-default');
     mark('default-screen-captured');
