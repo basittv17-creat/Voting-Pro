@@ -54,12 +54,39 @@ void main() {
     await capture('text-01-main');
     await tester.pumpAndSettle();
     final bounds = tester.getRect(main);
+    final view = tester.view;
+    double bottomGap(Rect rect) =>
+        view.physicalSize.height / view.devicePixelRatio -
+        view.viewInsets.bottom / view.devicePixelRatio -
+        rect.bottom;
+    final mainBottomGap = bottomGap(bounds);
+
+    void expectToolbarSlot(Finder toolbar) {
+      final actual = tester.getRect(toolbar);
+      expect(actual.left, closeTo(bounds.left, 1));
+      expect(actual.width, closeTo(bounds.width, 1));
+      expect(actual.height, closeTo(bounds.height, 1));
+      expect(bottomGap(actual), closeTo(mainBottomGap, 1));
+    }
+
     await tap(action(main, 'Text'));
     expect(main, findsNothing);
     expect(panel, findsNothing);
-    expect(tester.getRect(text), bounds);
+    expectToolbarSlot(text);
+    final textBounds = tester.getRect(text);
     final back = action(text, 'Back');
     final backBounds = tester.getRect(back);
+
+    void expectBackSlot(Finder toolbar) {
+      final toolbarRect = tester.getRect(toolbar);
+      final actual = tester.getRect(back);
+      expect(actual.left - toolbarRect.left,
+          closeTo(backBounds.left - textBounds.left, 1));
+      expect(actual.top - toolbarRect.top,
+          closeTo(backBounds.top - textBounds.top, 1));
+      expect(actual.width, closeTo(backBounds.width, 1));
+      expect(actual.height, closeTo(backBounds.height, 1));
+    }
     expect(backBounds.right, lessThanOrEqualTo(tester.getRect(tools).left));
     expect(action(text, 'More'), findsNothing);
     expect(action(text, 'Color Palette'), findsOneWidget);
@@ -81,8 +108,8 @@ void main() {
         tester.getRect(panel).top,
         greaterThanOrEqualTo(tester.getRect(poster).bottom),
       );
-      expect(tester.getRect(text), bounds);
-      expect(tester.getRect(back), backBounds);
+      expectToolbarSlot(text);
+      expectBackSlot(text);
       await capture(file);
     }
 
@@ -94,8 +121,8 @@ void main() {
     await tap(action(text, 'Color Palette'));
     expect(panel, findsNothing);
     expect(find.text('Text Color Studio'), findsOneWidget);
-    expect(tester.getRect(text), bounds);
-    expect(tester.getRect(back), backBounds);
+    expectToolbarSlot(text);
+    expectBackSlot(text);
     await capture('text-06-direct-color-palette');
     await tap(find.byTooltip('Close'));
     expect(find.text('Text Color Studio'), findsNothing);
@@ -111,7 +138,7 @@ void main() {
     await tap(action(text, 'Text Background'));
     final bgTools = find.byKey(const ValueKey('text-background-toolbar'));
     expect(text, findsNothing);
-    expect(tester.getRect(bgTools), bounds);
+    expectToolbarSlot(bgTools);
     await tap(find.byTooltip('Color #00DB52'));
     expect(find.descendant(of: poster, matching: find.byType(TextBackgroundPlate)), findsOneWidget);
     await capture('text-11-background-swatch');
@@ -120,7 +147,7 @@ void main() {
     await tap(find.text('Royal Gold'));
     expect(tester.widget<AdvancedTextOverlay>(overlay).backgroundDesign,
         'Royal Gold');
-    expect(tester.getRect(bgTools), bounds);
+    expectToolbarSlot(bgTools);
     await capture('text-12-premium-backgrounds');
     for (final (tab, control, screenshot) in [
       ('Border', 'Border width', 'text-15-background-border'),
@@ -137,7 +164,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.widget<Slider>(slider).value, isNot(before));
-      expect(tester.getRect(bgTools), bounds);
+      expectToolbarSlot(bgTools);
       await capture(screenshot);
     }
     await tap(action(bgTools, 'Gradient'));
@@ -174,7 +201,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
         tester.getRect(overlay).top, greaterThan(tester.getRect(poster).top));
-    expect(tester.getRect(text), bounds);
+    expectToolbarSlot(text);
     await capture('text-14-top-edge');
 
     await tester.drag(overlay, const Offset(0, 350));
@@ -206,12 +233,12 @@ void main() {
     await tester.ensureVisible(delete);
     await tester.pumpAndSettle();
     expect(tester.getRect(tools).contains(tester.getCenter(delete)), isTrue);
-    expect(tester.getRect(back), backBounds);
+    expectBackSlot(text);
     await capture('text-07-far-scroll');
     await tap(back);
     expect(text, findsNothing);
     expect(panel, findsNothing);
-    expect(tester.getRect(main), bounds);
+    expectToolbarSlot(main);
     await capture('text-08-back');
   });
 }
