@@ -204,7 +204,7 @@ void main() {
         await restoreEntered.future;
       });
 
-      // The restore is deliberately paused while the user chooses a new A photo.
+      // Pause restore while the user selects a replacement for Photo A.
       await tester.runAsync(() => editor.pick(true) as Future<void>);
       await tester.pump();
       restoreGate.complete();
