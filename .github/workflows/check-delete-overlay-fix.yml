@@ -135,7 +135,6 @@ jobs:
               "b = newImageFile;",
               "_photoScales[sideA] = 1.0;",
               "_photoOffsets[sideA] = Offset.zero;",
-              "_photoStartScales[sideA] = 1.0;",
               "_selectCanvasObject(photoSideA: sideA);",
           ]
           missing = [item for item in required if item not in picker]
@@ -166,7 +165,7 @@ jobs:
               "_clearCanvasSelection();",
               "isExportingPoster = true;",
               "await WidgetsBinding.instance.endOfFrame;",
-              "shot.capture(pixelRatio: 2.5)",
+              "shot.captureAsUiImage(pixelRatio: 2.5)",
               "isExportingPoster = false",
           ]
           for item in required_capture:

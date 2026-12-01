@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -89,5 +90,41 @@ void main() {
     expect(tester.getSize(find.byType(TemplatePhotoViewport)),
         const Size(200, 120));
     expect(tester.takeException(), isNull);
+  });
+  testWidgets('fifty viewport switches release their image handles',
+      (tester) async {
+    final first = File('test/goldens/premium_vs_artwork.png');
+    final second = File('assets/app_icon.png');
+    final sample = await tester.runAsync(() async {
+      final provider = FileImage(first);
+      final stream = provider.resolve(ImageConfiguration.empty);
+      final result = Completer<ImageInfo>();
+      final listener = ImageStreamListener((info, _) {
+        if (result.isCompleted) {
+          info.dispose();
+        } else {
+          result.complete(info);
+        }
+      });
+      stream.addListener(listener);
+      try {
+        return await result.future;
+      } finally {
+        stream.removeListener(listener);
+      }
+    });
+    final image = sample!;
+    addTearDown(image.dispose);
+    final baseline = image.image.debugGetOpenHandleStackTraces()!.length;
+    for (var i = 0; i < 50; i++) {
+      await tester.pumpWidget(MaterialApp(
+          home: TemplatePhotoViewport(
+              key: ValueKey(i ~/ 2), file: i.isEven ? first : second)));
+      await tester.pump();
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(image.image.debugGetOpenHandleStackTraces()!.length,
+        lessThanOrEqualTo(baseline));
   });
 }

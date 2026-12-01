@@ -40,11 +40,15 @@ class FrameArtwork extends StatelessWidget {
   final bool gaplessPlayback, preview;
   final bool thumbnail;
 
+  static ImageProvider<Object> thumbnailProvider(String asset, Size bounds, double dpr) =>
+      ResizeImage(AssetImage(asset), width: (bounds.width * dpr).ceil(),
+          height: (bounds.height * dpr).ceil(), policy: ResizeImagePolicy.fit);
+
   @override
   Widget build(BuildContext context) {
     final frame = ProceduralFrame.forAsset(asset);
     if (!preview || frame == null) {
-      if (thumbnail && fit == BoxFit.contain) {
+      if (thumbnail) {
         return LayoutBuilder(
           builder: (context, constraints) {
             final ratio = MediaQuery.devicePixelRatioOf(context);
@@ -54,12 +58,7 @@ class FrameArtwork extends StatelessWidget {
               return Image.asset(asset, fit: fit);
             }
             return Image(
-              image: ResizeImage(
-                AssetImage(asset),
-                width: (constraints.maxWidth * ratio).ceil(),
-                height: (constraints.maxHeight * ratio).ceil(),
-                policy: ResizeImagePolicy.fit,
-              ),
+              image: thumbnailProvider(asset, constraints.biggest, ratio),
               fit: fit,
             );
           },

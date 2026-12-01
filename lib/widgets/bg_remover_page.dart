@@ -417,6 +417,7 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
   int _strokeRevision = 0;
   int _strokeSession = 0;
   bool _renderingStroke = false;
+  Future<Uint8List>? _pendingPreview;
   final Stopwatch _previewClock = Stopwatch()..start();
   int _lastPreviewStart = -45;
 
@@ -432,7 +433,9 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
     final revision = _strokeRevision;
     final session = _strokeSession;
     try {
-      final pixels = await OfflineBgRemover.compose(_sourcePng!, Uint8List.fromList(_mask!));
+      final pending = OfflineBgRemover.compose(_sourcePng!, Uint8List.fromList(_mask!));
+      _pendingPreview = pending;
+      final pixels = await pending;
       if (mounted && _strokeActive && session == _strokeSession) {
         setState(() {
           _releaseLivePixels();
@@ -443,6 +446,7 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
     } catch (_) {
       // Stroke-end composition handles errors and restores the previous mask.
     } finally {
+      _pendingPreview = null;
       _renderingStroke = false;
       if (mounted && _strokeActive && revision != _strokeRevision) unawaited(_renderStroke());
     }
@@ -517,6 +521,9 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
     _strokeRevision++;
     setState(() => _busy = true);
     try {
+      // Let the invalidated preview release its worker before the exact commit.
+      try { await _pendingPreview; } catch (_) {}
+      if (!mounted) return;
       await _updatePreview();
     } catch (_) {
       if (_maskBeforeStroke != null) _mask = _maskBeforeStroke;

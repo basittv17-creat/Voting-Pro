@@ -88,7 +88,7 @@ class TemplatePhotoViewport extends StatefulWidget {
 
 class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
   ImageStream? _imageStream;
-  late final ImageStreamListener _imageListener;
+  ImageStreamListener? _imageListener;
   Size? _sourceSize;
   double _startScale = 1;
   Offset _startOffset = Offset.zero;
@@ -97,15 +97,6 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
   double get _min => widget.minScale.isFinite ? math.max(0.1, widget.minScale) : 1;
   double get _max => widget.maxScale.isFinite ? math.max(_min, widget.maxScale) : 7;
   double _scale(double value) => value.isFinite ? value.clamp(_min, _max).toDouble() : 1;
-
-  @override
-  void initState() {
-    super.initState();
-    _imageListener = ImageStreamListener((info, _) {
-      final next = Size(info.image.width.toDouble(), info.image.height.toDouble());
-      if (mounted && next != _sourceSize) setState(() => _sourceSize = next);
-    }, onError: (error, stackTrace) {});
-  }
 
   @override
   void didChangeDependencies() {
@@ -124,22 +115,34 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
 
   void _resolveImage() {
     final file = widget.file;
-    if (file == null) {
-      _imageStream?.removeListener(_imageListener);
-      _imageStream = null;
-      _sourceSize = null;
-      return;
-    }
-    final next = projectImageProvider(file).resolve(createLocalImageConfiguration(context));
-    if (identical(next, _imageStream)) return;
-    _imageStream?.removeListener(_imageListener);
+    final next = file == null ? null : projectImageProvider(file).resolve(createLocalImageConfiguration(context));
+    if (next?.key == _imageStream?.key) return;
+    _disconnect();
+    if (next == null) return;
     _imageStream = next;
-    next.addListener(_imageListener);
+    final listener = ImageStreamListener((info, _) {
+      try {
+        if (!mounted || !identical(_imageStream, next)) return;
+        final size = Size(info.image.width.toDouble(), info.image.height.toDouble());
+        if (_sourceSize != size) setState(() => _sourceSize = size);
+      } finally {
+        info.dispose();
+      }
+    }, onError: (error, stackTrace) {});
+    _imageListener = listener;
+    next.addListener(listener);
+  }
+
+  void _disconnect() {
+    final listener = _imageListener;
+    if (listener != null) _imageStream?.removeListener(listener);
+    _imageStream = null;
+    _imageListener = null;
   }
 
   @override
   void dispose() {
-    _imageStream?.removeListener(_imageListener);
+    _disconnect();
     super.dispose();
   }
 

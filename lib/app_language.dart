@@ -16,6 +16,8 @@ class AppLanguage {
       isUrdu ? TextDirection.rtl : TextDirection.ltr;
 
   static const Map<String, String> _urdu = {
+    'The saved project could not be opened. Its original data will be kept.': 'محفوظ پروجیکٹ نہیں کھل سکا۔ اس کا اصل ڈیٹا برقرار رکھا جائے گا۔',
+    'Some saved items could not be restored. The remaining poster is ready.': 'کچھ اشیا بحال نہیں ہو سکیں۔ باقی پوسٹر تیار ہے۔',
     'Changes could not be saved on this device.': 'تازہ تبدیلیاں اس ڈیوائس پر محفوظ نہیں ہو سکیں۔',
     'Could not save the poster.': 'پوسٹر محفوظ نہیں ہو سکا۔',
     'Retry': 'دوبارہ کوشش کریں',
