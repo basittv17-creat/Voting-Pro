@@ -1,12 +1,13 @@
 import 'dart:io';
-import 'services/project_image.dart';
 import 'dart:typed_data';
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'services/project_files.dart';
+import 'services/project_snapshot.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'widgets/photo_background_settings.dart';
 import 'widgets/photo_scene.dart';
@@ -555,6 +556,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   @override
   void dispose() {
     _autoSaveTimer?.cancel();
+    _brushFrames.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -569,7 +571,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   Future<Directory> _projectDirectory() => projectDirectory();
   String? _durableSnapshot;
+  String? _recoverySnapshot;
   bool _saveFailed = false;
+
+  // Only retire paths explicitly replaced by this editor. Never enumerate gallery files.
+  final _retiredImages = <String>{};
 
   final Map<String, (String, String)> _persistedSources = {};
 
@@ -609,13 +615,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   Future<void> _cleanProjectImages(Set<String> obsolete) async {
     if (obsolete.isEmpty) return;
-    final docs = await cutoutDirectory();
     final dir = await _projectDirectory();
+    Directory? docs;
     for (final path in obsolete) {
       final file = projectFile(path);
       final name = file.uri.pathSegments.last;
-      final cutout = file.parent.path == docs.path &&
-          RegExp(r'^voting_pro_cutout_[0-9]+\.png$').hasMatch(name);
+      final cutout = RegExp(r'^voting_pro_cutout_[0-9]+\.png$').hasMatch(name) &&
+          file.parent.path == (docs ??= await cutoutDirectory()).path;
       final snapshot = file.parent.path == dir.path &&
           RegExp(r'^(?:snapshot_[A-Za-z]+_|inline_original_[ab]_|side_[ab]_)[0-9]+\.[a-z0-9]+$').hasMatch(name);
       if (!cutout && !snapshot) continue;
@@ -631,7 +637,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   Offset _offsetFromJson(dynamic value, [Offset fallback = Offset.zero]) {
     if (value is List && value.length >= 2 &&
-        value[0] is num && value[1] is num) {
+        value[0] is num && value[1] is num && (value[0] as num).isFinite && (value[1] as num).isFinite) {
       return Offset((value[0] as num).toDouble(), (value[1] as num).toDouble());
     }
     return fallback;
@@ -657,11 +663,18 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       entry.key.toString(): entry.value.value,
   };
 
+  bool _saveQueued = false;
+
   Future<void> _saveProject() {
     if (_isRestoringProject || _isRestartingProject) {
       return Future<void>.value();
     }
-    final save = _saveQueue.then((_) => _saveProjectSnapshot());
+    if (_saveQueued) return _saveQueue;
+    _saveQueued = true;
+    final save = _saveQueue.then((_) {
+      _saveQueued = false;
+      return _saveProjectSnapshot();
+    });
     _saveQueue = save.catchError((Object _) {});
     return save;
   }
@@ -790,11 +803,21 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           }
           await persistBrowserFiles(browserPaths);
         }
+        if (_recoverySnapshot case final String original) {
+          if (!await prefs.setString('${_projectSaveKey}_recovery', original)) {
+            throw StateError('Could not preserve the original snapshot');
+          }
+          _recoverySnapshot = null;
+        }
         if (!await prefs.setString(_projectSaveKey, snapshot)) {
           throw StateError('Snapshot write failed');
         }
         _durableSnapshot = snapshot;
         try {
+          final retired = _retiredImages.difference(current);
+          retired.removeAll([a?.path, b?.path, ..._inlineOriginalPhotos.values.map((f) => f.path)].whereType<String>());
+          await _cleanProjectImages(retired);
+          _retiredImages.removeAll(retired);
           if (previous != null) {
             final old = jsonDecode(previous);
             if (old is Map) {
@@ -830,29 +853,28 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_projectSaveKey);
       if (raw == null || raw.isEmpty) return;
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) return;
-      final data = Map<String, dynamic>.from(decoded);
+      _recoverySnapshot = raw;
+      final snapshot = ProjectSnapshot.parse(raw,
+        lettersA: aStyleAssets.toSet(), lettersB: bStyleAssets.toSet(), tagra: tagraStickerAssets.toSet(),
+        frames: stylishFrames.map((f) => f.$2).toSet(), validLabel: SideLabelArtwork.supports);
+      final data = snapshot.data;
       _durableSnapshot = raw;
-      if (kIsWeb) {
-        await restoreBrowserFiles(_browserPaths(data));
+      if (kIsWeb) await restoreBrowserFiles(_browserPaths(data));
+      final available = <String, File>{};
+      var recovered = snapshot.recovered;
+      for (final path in _imagePaths(data).toSet()) {
+        final file = projectFile(path);
+        if (file.existsSync()) { available[path] = file; } else { recovered = true; }
       }
-      final imageAPath = data['imageA'] as String?;
-      final imageBPath = data['imageB'] as String?;
-      final imageA = imageAPath == null ? null : projectFile(imageAPath);
-      final imageB = imageBPath == null ? null : projectFile(imageBPath);
-
       await _loadSavedCustomFonts(data);
       if (!mounted) return;
       setState(() {
-        a = imageA != null && imageA.existsSync() ? imageA : null;
-        b = imageB != null && imageB.existsSync() ? imageB : null;
+        a = available[data['imageA']];
+        b = available[data['imageB']];
         _inlineOriginalPhotos.clear();
         for (final side in [true, false]) {
-          final path = data[side ? 'inlineOriginalA' : 'inlineOriginalB'];
-          if (path is String && projectFile(path).existsSync() && (side ? a : b) != null) {
-            _inlineOriginalPhotos[side] = projectFile(path);
-          }
+          final file = available[data[side ? 'inlineOriginalA' : 'inlineOriginalB']];
+          if (file != null && (side ? a : b) != null) _inlineOriginalPhotos[side] = file;
         }
         background = Color((data['background'] as num?)?.toInt() ?? const Color(0xFF000000).value);
         frameColor = Color((data['frameColor'] as num?)?.toInt() ?? gold.value);
@@ -1157,8 +1179,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
         showTextTools = false;
       });
+      if (recovered) {
+        msg('Some saved items could not be restored. The remaining poster is ready.');
+      } else {
+        _recoverySnapshot = null;
+      }
     } catch (_) {
-      // Ignore an invalid old save and open a clean editor.
+      if (mounted) msg('The saved project could not be opened. Its original data will be kept.');
     } finally {
       _isRestoringProject = false;
     }
@@ -1178,6 +1205,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     );
     if (confirmed != true || !mounted) return;
     final oldImages = <String>{
+      ..._retiredImages,
       ...[a, b, ..._inlineOriginalPhotos.values].whereType<File>().map((f) => f.path),
     };
     final oldBrowserPaths = <String>{};
@@ -1569,6 +1597,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           return;
         }
         setState(() {
+          final replaced = sideA ? a : b;
+          if (replaced != null) _retiredImages.add(replaced.path);
+          if (_inlineOriginalPhotos[sideA] case final File original) {
+            _retiredImages.add(original.path);
+          }
           if (sideA) {
             a = newImageFile;
           } else {
@@ -1584,7 +1617,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           _editorOptions = null;
           _photoScales[sideA] = 1.0;
           _photoOffsets[sideA] = Offset.zero;
-          _photoStartScales[sideA] = 1.0;
           _templatePhotoScales[sideA] = 1.0;
           _templatePhotoOffsets[sideA] = Offset.zero;
           _templatePhotoStartScales[sideA] = 1.0;
@@ -1622,7 +1654,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     final previousTemplatePhoto = _selectedTemplatePhotoSideA;
     final previousADelete = showASideLabelDelete;
     final previousBDelete = showBSideLabelDelete;
-    setState(() {
+    super.setState(() {
       isExportingPoster = true;
       _clearCanvasSelection();
       _selectedPhotoSideA = previousPhoto;
@@ -1631,10 +1663,17 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     });
     try {
       await WidgetsBinding.instance.endOfFrame;
-      return await shot.capture(pixelRatio: 2.5);
+      final image = await shot.captureAsUiImage(pixelRatio: 2.5);
+      if (image == null) return null;
+      try {
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        return data?.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      } finally {
+        image.dispose();
+      }
     } finally {
       if (mounted) {
-        setState(() {
+        super.setState(() {
           isExportingPoster = false;
           selectedTextIndex = previousText != null &&
                   previousText >= 0 &&
@@ -1685,7 +1724,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   Future<void> save() async {
     if (busy) return;
-    setState(() {
+    super.setState(() {
       busy = true;
     });
     try {
@@ -1712,13 +1751,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     } catch (_) {
       msg('Could not save the poster.');
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) super.setState(() => busy = false);
     }
   }
 
   Future<void> share() async {
     if (busy) return;
-    setState(() {
+    super.setState(() {
       busy = true;
     });
     try {
@@ -1755,7 +1794,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     } catch (_) {
       msg('Could not share the poster.');
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) super.setState(() => busy = false);
     }
   }
 
@@ -2401,22 +2440,22 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             ),
           ),
           if (isMetallic)
-            Image.asset('assets/templates/Metallic_VS_Battle_Template.png',
-              fit: BoxFit.contain, filterQuality: FilterQuality.medium)
+            FrameArtwork('assets/templates/Metallic_VS_Battle_Template.png',
+              fit: BoxFit.contain, thumbnail: true)
           else if (isNeonPurple)
-            Image.asset('assets/templates/Neon_Purple_VS_Template.png',
-              fit: BoxFit.contain, filterQuality: FilterQuality.medium)
+            FrameArtwork('assets/templates/Neon_Purple_VS_Template.png',
+              fit: BoxFit.contain, thumbnail: true)
           else if (isRoyal)
-            Image.asset(
+            FrameArtwork(
               'assets/templates/Royal_A_vs_B_Battle_Template.png',
               fit: BoxFit.fill,
-              filterQuality: FilterQuality.medium,
+              thumbnail: true,
             )
           else if (isTagra)
-            Image.asset(
+            FrameArtwork(
               'assets/templates/Tagra_Muqabla_Template.png',
               fit: BoxFit.fill,
-              filterQuality: FilterQuality.medium,
+              thumbnail: true,
             )
           else ...[
             Positioned(
@@ -3495,9 +3534,12 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     return picked;
   }
 
+  bool _fontImportBusy = false;
+
   Future<void> importSelectedTextFont() async {
     final index = await _chooseFontImportTarget();
-    if (index == null || !mounted) return;
+    if (index == null || !mounted || _fontImportBusy) return;
+    _fontImportBusy = true;
     final revision = _textSelectionRevision;
     bool isCurrent() =>
         mounted &&
@@ -3527,17 +3569,22 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         msg('یہ درست TTF/OTF font فائل نہیں ہے');
         return;
       }
-      final stamp = DateTime.now().microsecondsSinceEpoch;
-      final family = 'VotingCustomFont$stamp';
+      final digest = sha256.convert(bytes).toString();
+      final family = 'VotingCustomFont$digest';
       final dir = await _projectDirectory();
       final extension = isOpenType ? 'otf' : 'ttf';
-      final path = '${dir.path}/custom_font_$stamp.$extension';
+      final path = '${dir.path}/custom_font_$digest.$extension';
       if (!isCurrent()) return;
-      await ui.loadFontFromList(bytes, fontFamily: family);
+      if (!_loadedCustomFontFamilies.contains(family)) {
+        await ui.loadFontFromList(bytes, fontFamily: family);
+        _loadedCustomFontFamilies.add(family);
+      }
       if (!isCurrent()) return;
       final file = projectFile(path);
-      staged = file;
-      await file.writeAsBytes(bytes, flush: true);
+      if (!await file.exists()) {
+        staged = file;
+        await file.writeAsBytes(bytes, flush: true);
+      }
       if (!isCurrent()) return;
       _rememberTextEdit();
       setState(() {
@@ -3550,6 +3597,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     } catch (_) {
       if (isCurrent()) msg('Font import failed.');
     } finally {
+      _fontImportBusy = false;
       final file = staged;
       if (file != null && !committed) {
         try {
@@ -5582,6 +5630,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     final current = _photoScales[sideA] ?? 1;
     setState(() {
       _photoScales[sideA] = (current * factor).clamp(1.0, 5.0).toDouble();
+      if (_photoScales[sideA] == 1) _photoOffsets[sideA] = Offset.zero;
     });
   }
 
@@ -5651,8 +5700,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   // Transient brush frames are not project edits. Only the committed cutout
   // schedules persistence, avoiding an autosave timer for every preview frame.
+  final _brushFrames = ValueNotifier<int>(0);
   void _refreshCutoutPreview() {
-    if (mounted) super.setState(() {});
+    if (mounted) _brushFrames.value++;
   }
 
   Widget _buildPhotoPanel(bool sideA, {bool mainRemover = false}) {
@@ -5697,6 +5747,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             _inlineOriginalPhotos[sideA] = original;
           }
           setState(() {
+            _retiredImages.add(source.path);
             if (sideA) {
               a = cutout;
             } else {
@@ -5727,7 +5778,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   final Map<bool, double> _photoScales = {true: 1.0, false: 1.0};
   final Map<bool, Offset> _photoOffsets = {true: Offset.zero, false: Offset.zero};
-  final Map<bool, double> _photoStartScales = {true: 1.0, false: 1.0};
 
   // Independent zoom and pan for Ready-made template photos.
   final Map<bool, double> _templatePhotoScales = {true: 1.0, false: 1.0};
@@ -5924,8 +5974,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         !isExportingPoster &&
         _selectedPhotoSideA == sideA;
     final isUrduLabelText = RegExp(r'[\u0600-\u06FF]').hasMatch(labelText);
-    final brush = (_mainRemoverSide ?? (_photoPanel == _PhotoPanel.remover ? _photoToolsSide : null)) == sideA
-        ? _brushKey.currentState : null;
     return GestureDetector(
       onTap: () {
         if (file == null) {
@@ -5954,62 +6002,43 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               ),
             ),
           if (file != null)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                if (_textOwnsCanvasGestures) return;
-                setState(() => _selectCanvasObject(photoSideA: sideA));
-              },
-              onScaleStart: (_) {
-                if (_textOwnsCanvasGestures) return;
+            TemplatePhotoViewport(
+              file: file,
+              imageKey: ValueKey('editor-photo-${sideA ? "A" : "B"}-${file.path}'),
+              scale: _photoScales[sideA] ?? 1,
+              offset: _photoOffsets[sideA] ?? Offset.zero,
+              minScale: 1,
+              maxScale: 5,
+              interactive: !_textOwnsCanvasGestures && !isExportingPoster,
+              onTap: () => setState(() => _selectCanvasObject(photoSideA: sideA)),
+              onSelected: () => setState(() => _selectCanvasObject(photoSideA: sideA)),
+              onTransform: (scale, offset) {
+                if (_selectedPhotoSideA != sideA) return;
                 setState(() {
-                  _selectCanvasObject(photoSideA: sideA);
-                  _photoStartScales[sideA] = _photoScales[sideA] ?? 1.0;
+                  _photoScales[sideA] = scale;
+                  _photoOffsets[sideA] = offset;
                 });
               },
-              onScaleUpdate: (details) {
-                if (_textOwnsCanvasGestures ||
-                    _selectedPhotoSideA != sideA) return;
-                setState(() {
-                  _photoScales[sideA] = ((_photoStartScales[sideA] ?? 1.0) *
-                      details.scale).clamp(1.0, 5.0).toDouble();
-                  _photoOffsets[sideA] =
-                      (_photoOffsets[sideA] ?? Offset.zero) + details.focalPointDelta;
-                });
-              },
-              child: ClipRect(
-                child: Transform.translate(
-                  offset: _photoOffsets[sideA] ?? Offset.zero,
-                  child: Transform.scale(
-                    scale: _photoScales[sideA] ?? 1.0,
-                    child: LayoutBuilder(builder: (context, bounds) {
-                      final image = projectImage(
-                      file,
-                      key: ValueKey<String>(
-                        'editor-photo-${sideA ? "A" : "B"}-${file.path}',
-                      ),
-                      fit: BoxFit.contain,
-                      width: double.infinity,
-                      height: double.infinity,
-                      gaplessPlayback: true,
-                      filterQuality: FilterQuality.medium,
-                    );
-                      if (brush == null || !brush.manualBrush || isExportingPoster) return image;
-                      final live = brush.livePixels;
-                      void stroke(Offset position, bool start) => brush.canvasStroke(
-                        position, bounds.biggest, start: start, zoom: _photoScales[sideA] ?? 1);
-                      return GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onPanStart: (event) => stroke(event.localPosition, true),
-                        onPanUpdate: (event) => stroke(event.localPosition, false),
-                        onPanEnd: (_) => brush.finishCanvasStroke(),
-                        onPanCancel: brush.finishCanvasStroke,
-                        onTapUp: (event) { stroke(event.localPosition, true); unawaited(brush.finishCanvasStroke()); },
-                        child: live == null ? image : Image.memory(live, fit: BoxFit.contain, gaplessPlayback: true),
-                      );
-                    }),
-                  ),
-                ),
+              imageBuilder: (image, bounds) => ListenableBuilder(
+                listenable: _brushFrames,
+                child: image,
+                builder: (context, child) {
+                  final brush = (_mainRemoverSide ?? (_photoPanel == _PhotoPanel.remover ? _photoToolsSide : null)) == sideA
+                      ? _brushKey.currentState : null;
+                  if (brush == null || !brush.manualBrush || isExportingPoster) return child!;
+                  final live = brush.livePixels;
+                  void stroke(Offset position, bool start) => brush.canvasStroke(
+                    position, bounds, start: start, zoom: _photoScales[sideA] ?? 1);
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onPanStart: (event) => stroke(event.localPosition, true),
+                    onPanUpdate: (event) => stroke(event.localPosition, false),
+                    onPanEnd: (_) => brush.finishCanvasStroke(),
+                    onPanCancel: brush.finishCanvasStroke,
+                    onTapUp: (event) { stroke(event.localPosition, true); unawaited(brush.finishCanvasStroke()); },
+                    child: live == null ? child : Image.memory(live, fit: BoxFit.contain, gaplessPlayback: true),
+                  );
+                },
               ),
             )
           else

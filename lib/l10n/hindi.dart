@@ -1,5 +1,7 @@
 // Hindi interface strings, keyed by canonical English UI labels.
 const hindiStrings = <String, String>{
+    'The saved project could not be opened. Its original data will be kept.': 'सहेजा प्रोजेक्ट नहीं खुल सका। उसका मूल डेटा रखा जाएगा।',
+    'Some saved items could not be restored. The remaining poster is ready.': 'कुछ चीज़ें बहाल नहीं हो सकीं। बाकी पोस्टर तैयार है।',
   'Changes could not be saved on this device.': 'इस डिवाइस पर बदलाव सहेजे नहीं जा सके।',
   'Could not save the poster.': 'पोस्टर सहेजा नहीं जा सका।',
   'Retry': 'फिर कोशिश करें',

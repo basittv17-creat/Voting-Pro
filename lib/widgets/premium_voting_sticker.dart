@@ -233,11 +233,13 @@ class _VotingBadgePainter extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
       textAlign: TextAlign.center,
-    )..layout(maxWidth: 85);
-    icon.paint(canvas, Offset(
-      50 - icon.width / 2,
-      50 - icon.height / 2 + 7,
-    ));
+    );
+    try {
+      icon.layout(maxWidth: 85);
+      icon.paint(canvas, Offset(50 - icon.width / 2, 57 - icon.height / 2));
+    } finally {
+      icon.dispose();
+    }
 
     // Layer 4: a three-point crown drawn in paths, not raster artwork.
     final crown = Path()

@@ -59,7 +59,7 @@ void main() {
     }
 
     final originalA = makePhoto('first-a', 20, 12);
-    final originalB = makePhoto('first-b', 12, 20);
+    final originalB = makePhoto('first-b', 40, 12);
     final replacement = makePhoto('replacement-a', 24, 16);
     final replacementB = makePhoto('replacement-b', 16, 24);
 
@@ -97,6 +97,14 @@ void main() {
     final photoB = photo('B');
     final originalPathA = path(photoA);
     final originalPathB = path(photoB);
+    final atFit = tester.getTopLeft(photoB);
+    await tester.drag(photoB, const Offset(75, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(photoB), atFit);
+    final zoom = find.text(AppLanguage.tr('Zoom In'));
+    await tester.ensureVisible(zoom);
+    await tester.tap(zoom);
+    await tester.pumpAndSettle();
     final originalPositionB = tester.getTopLeft(photoB);
     final drag = await tester.startGesture(tester.getCenter(photoB));
     await drag.moveBy(const Offset(23, 0));
@@ -185,6 +193,25 @@ void main() {
       }
     }
     expect(tester.takeException(), isNull);
+    // Replace repeatedly within one debounce window. Force a lifecycle flush
+    // and wait for the queued commit, then confirm only live copies remain.
+    for (var i = 0; i < 20; i++) {
+      await pick(replacement, sideA: true);
+    }
+    final activeA = path(photoA);
+    final activeB = path(photoB);
+    await tester.runAsync(() async {
+      editor.didChangeAppLifecycleState(AppLifecycleState.paused);
+      final folder = Directory('${directory.path}/voting_pro_project');
+      for (var attempt = 0;
+          attempt < 100 && folder.listSync().length > 2;
+          attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(folder.listSync().map((f) => f.path),
+          unorderedEquals([activeA, activeB]));
+      expect(File(originalA.path).existsSync(), isTrue);
+    });
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

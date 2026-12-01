@@ -20,6 +20,7 @@ Future<Directory> projectDirectory() =>
 Future<Directory> cutoutDirectory() => projectDirectory();
 
 Future<void> restoreBrowserFiles(Iterable<String> paths) async {
+  if (paths.isEmpty) return;
   final db = await _database();
   await projectDirectory();
   for (final path in paths) {

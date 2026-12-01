@@ -50,8 +50,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.delete), findsOneWidget);
-    final selected = await save();
-    expect(selected, orderedEquals(plain));
+    for (var i = 0; i < 10; i++) {
+      expect(await save(), orderedEquals(plain));
+    }
     expect(find.byIcon(Icons.delete), findsOneWidget);
     final state = tester.state(find.byType(Editor)) as dynamic;
     state.openTextTools();

@@ -278,5 +278,5 @@ Uint8List _composeImage(List<Object> parts) {
       output.setPixelRgba(x, y, pixel.r, pixel.g, pixel.b, a);
     }
   }
-  return Uint8List.fromList(img.encodePng(output));
+  return img.encodePng(output);
 }
