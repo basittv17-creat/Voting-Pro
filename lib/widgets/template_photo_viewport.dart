@@ -64,6 +64,7 @@ class TemplatePhotoViewport extends StatefulWidget {
     this.interactive = true,
     this.imageKey,
     this.imageBuilder,
+    this.filterQuality = FilterQuality.high,
   });
 
   final File? file;
@@ -81,6 +82,7 @@ class TemplatePhotoViewport extends StatefulWidget {
   final bool interactive;
   final Key? imageKey;
   final PhotoViewportImageBuilder? imageBuilder;
+  final FilterQuality filterQuality;
 
   @override
   State<TemplatePhotoViewport> createState() => _TemplatePhotoViewportState();
@@ -88,7 +90,8 @@ class TemplatePhotoViewport extends StatefulWidget {
 
 class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
   ImageStream? _imageStream;
-  late final ImageStreamListener _imageListener;
+  ImageStreamListener? _imageListener;
+  int _imageGeneration = 0;
   Size? _sourceSize;
   double _startScale = 1;
   Offset _startOffset = Offset.zero;
@@ -101,10 +104,6 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
   @override
   void initState() {
     super.initState();
-    _imageListener = ImageStreamListener((info, _) {
-      final next = Size(info.image.width.toDouble(), info.image.height.toDouble());
-      if (mounted && next != _sourceSize) setState(() => _sourceSize = next);
-    }, onError: (error, stackTrace) {});
   }
 
   @override
@@ -124,22 +123,50 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
 
   void _resolveImage() {
     final file = widget.file;
-    if (file == null) {
-      _imageStream?.removeListener(_imageListener);
-      _imageStream = null;
-      _sourceSize = null;
-      return;
+    final next = file == null
+        ? null
+        : projectImageProvider(file).resolve(createLocalImageConfiguration(context));
+    if (next != null && identical(next, _imageStream)) return;
+
+    final previousStream = _imageStream;
+    final previousListener = _imageListener;
+    if (previousStream != null && previousListener != null) {
+      previousStream.removeListener(previousListener);
     }
-    final next = projectImageProvider(file).resolve(createLocalImageConfiguration(context));
-    if (identical(next, _imageStream)) return;
-    _imageStream?.removeListener(_imageListener);
+    final generation = ++_imageGeneration;
     _imageStream = next;
-    next.addListener(_imageListener);
+    _imageListener = null;
+    _sourceSize = null;
+    if (next == null) return;
+
+    final listener = ImageStreamListener((info, _) {
+      try {
+        final size = Size(
+          info.image.width.toDouble(),
+          info.image.height.toDouble(),
+        );
+        if (mounted && generation == _imageGeneration && size != _sourceSize) {
+          setState(() => _sourceSize = size);
+        }
+      } finally {
+        // ImageStream hands each listener an owned ImageInfo handle.
+        info.dispose();
+      }
+    }, onError: (error, stackTrace) {});
+    _imageListener = listener;
+    next.addListener(listener);
   }
 
   @override
   void dispose() {
-    _imageStream?.removeListener(_imageListener);
+    _imageGeneration++;
+    final stream = _imageStream;
+    final listener = _imageListener;
+    if (stream != null && listener != null) {
+      stream.removeListener(listener);
+    }
+    _imageStream = null;
+    _imageListener = null;
     super.dispose();
   }
 
@@ -151,7 +178,7 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
       fit: BoxFit.contain,
       width: double.infinity,
       height: double.infinity,
-      filterQuality: FilterQuality.high,
+      filterQuality: widget.filterQuality,
       gaplessPlayback: true,
       errorBuilder: (_, __, ___) => widget.placeholder ?? const SizedBox.expand(),
     );

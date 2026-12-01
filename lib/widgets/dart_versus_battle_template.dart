@@ -357,8 +357,13 @@ class _DartVersusFramePainter extends CustomPainter {
         shadows: const [Shadow(color: Colors.black, blurRadius: 8, offset: Offset(3, 4))],
       )),
       textDirection: TextDirection.rtl, textAlign: TextAlign.center,
-    )..layout();
-    tp.paint(c, Offset(center.dx-tp.width/2, center.dy-tp.height/2));
+    );
+    try {
+      tp.layout();
+      tp.paint(c, Offset(center.dx-tp.width/2, center.dy-tp.height/2));
+    } finally {
+      tp.dispose();
+    }
   }
 
   @override

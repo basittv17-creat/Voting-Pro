@@ -90,4 +90,66 @@ void main() {
         const Size(200, 120));
     expect(tester.takeException(), isNull);
   });
+  test('extreme aspect ratios never allow panning through empty space', () {
+    const viewport = Size(320, 180);
+    final offset = PhotoViewportGeometry.clampOffset(
+      viewportSize: viewport,
+      sourceSize: const Size(100, 4000),
+      scale: 5,
+      offset: const Offset(900, -900),
+    );
+    expect(offset.dx, 0);
+    expect(offset.dy, -360);
+    expect(
+      PhotoViewportGeometry.clampOffset(
+        viewportSize: viewport,
+        sourceSize: const Size(100, 4000),
+        scale: 1,
+        offset: offset,
+      ),
+      Offset.zero,
+    );
+  });
+
+  testWidgets('releases image stream listeners across 50 source replacements',
+      (tester) async {
+    final directory = Directory.systemTemp.createTempSync('photo-stream-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final files = <File>[];
+    for (var i = 0; i < 50; i++) {
+      final image = img.Image(width: 24 + i, height: 48 + i, numChannels: 4);
+      final file = File('${directory.path}/photo-$i.png')
+        ..writeAsBytesSync(img.encodePng(image));
+      files.add(file);
+    }
+
+    var current = files.first;
+    late StateSetter update;
+    await tester.pumpWidget(MaterialApp(
+      home: StatefulBuilder(
+        builder: (context, setState) {
+          update = setState;
+          return SizedBox(
+            width: 200,
+            height: 120,
+            child: TemplatePhotoViewport(
+              file: current,
+              scale: 1,
+              interactive: false,
+            ),
+          );
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    for (final file in files.skip(1)) {
+      update(() => current = file);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
+  });
+
 }

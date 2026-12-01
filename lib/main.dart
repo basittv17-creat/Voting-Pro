@@ -5954,63 +5954,63 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               ),
             ),
           if (file != null)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            TemplatePhotoViewport(
+              file: file,
+              scale: _photoScales[sideA] ?? 1.0,
+              offset: _photoOffsets[sideA] ?? Offset.zero,
+              minScale: 1.0,
+              maxScale: 5.0,
+              filterQuality: FilterQuality.medium,
+              interactive: !_textOwnsCanvasGestures && !isExportingPoster,
               onTap: () {
                 if (_textOwnsCanvasGestures) return;
                 setState(() => _selectCanvasObject(photoSideA: sideA));
               },
-              onScaleStart: (_) {
+              onSelected: () {
                 if (_textOwnsCanvasGestures) return;
                 setState(() {
                   _selectCanvasObject(photoSideA: sideA);
                   _photoStartScales[sideA] = _photoScales[sideA] ?? 1.0;
                 });
               },
-              onScaleUpdate: (details) {
+              onTransform: (scale, offset) {
                 if (_textOwnsCanvasGestures ||
                     _selectedPhotoSideA != sideA) return;
                 setState(() {
-                  _photoScales[sideA] = ((_photoStartScales[sideA] ?? 1.0) *
-                      details.scale).clamp(1.0, 5.0).toDouble();
-                  _photoOffsets[sideA] =
-                      (_photoOffsets[sideA] ?? Offset.zero) + details.focalPointDelta;
+                  _photoScales[sideA] = scale;
+                  _photoOffsets[sideA] = offset;
                 });
               },
-              child: ClipRect(
-                child: Transform.translate(
-                  offset: _photoOffsets[sideA] ?? Offset.zero,
-                  child: Transform.scale(
-                    scale: _photoScales[sideA] ?? 1.0,
-                    child: LayoutBuilder(builder: (context, bounds) {
-                      final image = projectImage(
-                      file,
-                      key: ValueKey<String>(
-                        'editor-photo-${sideA ? "A" : "B"}-${file.path}',
-                      ),
-                      fit: BoxFit.contain,
-                      width: double.infinity,
-                      height: double.infinity,
-                      gaplessPlayback: true,
-                      filterQuality: FilterQuality.medium,
-                    );
-                      if (brush == null || !brush.manualBrush || isExportingPoster) return image;
-                      final live = brush.livePixels;
-                      void stroke(Offset position, bool start) => brush.canvasStroke(
-                        position, bounds.biggest, start: start, zoom: _photoScales[sideA] ?? 1);
-                      return GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onPanStart: (event) => stroke(event.localPosition, true),
-                        onPanUpdate: (event) => stroke(event.localPosition, false),
-                        onPanEnd: (_) => brush.finishCanvasStroke(),
-                        onPanCancel: brush.finishCanvasStroke,
-                        onTapUp: (event) { stroke(event.localPosition, true); unawaited(brush.finishCanvasStroke()); },
-                        child: live == null ? image : Image.memory(live, fit: BoxFit.contain, gaplessPlayback: true),
-                      );
-                    }),
-                  ),
-                ),
-              ),
+              imageBuilder: (image, viewport) {
+                if (brush == null || !brush.manualBrush || isExportingPoster) {
+                  return image;
+                }
+                final live = brush.livePixels;
+                void stroke(Offset position, bool start) => brush.canvasStroke(
+                  position,
+                  viewport,
+                  start: start,
+                  zoom: _photoScales[sideA] ?? 1,
+                );
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanStart: (event) => stroke(event.localPosition, true),
+                  onPanUpdate: (event) => stroke(event.localPosition, false),
+                  onPanEnd: (_) => brush.finishCanvasStroke(),
+                  onPanCancel: brush.finishCanvasStroke,
+                  onTapUp: (event) {
+                    stroke(event.localPosition, true);
+                    unawaited(brush.finishCanvasStroke());
+                  },
+                  child: live == null
+                      ? image
+                      : Image.memory(
+                          live,
+                          fit: BoxFit.contain,
+                          gaplessPlayback: true,
+                        ),
+                );
+              },
             )
           else
             Center(child: Column(
