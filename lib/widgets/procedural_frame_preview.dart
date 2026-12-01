@@ -40,6 +40,10 @@ class FrameArtwork extends StatelessWidget {
   final bool gaplessPlayback, preview;
   final bool thumbnail;
 
+  static ImageProvider<Object> thumbnailProvider(String asset, Size bounds, double dpr) =>
+      ResizeImage(AssetImage(asset), width: (bounds.width * dpr).ceil(),
+          height: (bounds.height * dpr).ceil(), policy: ResizeImagePolicy.fit);
+
   @override
   Widget build(BuildContext context) {
     final frame = ProceduralFrame.forAsset(asset);
@@ -54,12 +58,7 @@ class FrameArtwork extends StatelessWidget {
               return Image.asset(asset, fit: fit);
             }
             return Image(
-              image: ResizeImage(
-                AssetImage(asset),
-                width: (constraints.maxWidth * ratio).ceil(),
-                height: (constraints.maxHeight * ratio).ceil(),
-                policy: ResizeImagePolicy.fit,
-              ),
+              image: thumbnailProvider(asset, constraints.biggest, ratio),
               fit: fit,
             );
           },

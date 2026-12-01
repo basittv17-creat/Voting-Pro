@@ -200,18 +200,18 @@ void main() {
     }
     final activeA = path(photoA);
     final activeB = path(photoB);
-    await tester.runAsync(() async {
-      editor.didChangeAppLifecycleState(AppLifecycleState.paused);
-      final folder = Directory('${directory.path}/voting_pro_project');
-      for (var attempt = 0;
-          attempt < 100 && folder.listSync().length > 2;
-          attempt++) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-      expect(folder.listSync().map((f) => f.path),
-          unorderedEquals([activeA, activeB]));
-      expect(File(originalA.path).existsSync(), isTrue);
-    });
+    editor.didChangeAppLifecycleState(AppLifecycleState.paused);
+    final folder = Directory('${directory.path}/voting_pro_project');
+    for (var attempt = 0;
+        attempt < 100 && folder.listSync().length > 2;
+        attempt++) {
+      await tester.pump();
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)));
+    }
+    expect(folder.listSync().map((f) => f.path),
+        unorderedEquals([activeA, activeB]));
+    expect(File(originalA.path).existsSync(), isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

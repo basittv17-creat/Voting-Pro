@@ -608,7 +608,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     final fonts = data['customFontPaths'];
     return {
       ...images,
-      for (final path in images) '$path.history',
+      for (final path in images)
+        if (RegExp(r'(?:^|/)voting_pro_cutout_[0-9]+\.png$').hasMatch(path)) '$path.history',
       if (fonts is Map) ...fonts.values.whereType<String>(),
     };
   }
@@ -2412,7 +2413,12 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       String aLabel, String bLabel, String vs}) template,
   ) {
     final arena = TagraArena.fromId(template.key);
-    if (arena != null) return TagraArenaPoster(arena: arena, urdu: AppLanguage.isUrdu);
+    if (arena != null) return Center(
+      child: AspectRatio(
+        aspectRatio: 4 / 3,
+        child: ColoredBox(color: const Color(0xff172735), child: FrameArtwork(arena.asset, fit: BoxFit.fill, thumbnail: true)),
+      ),
+    );
     final isRoyal = template.key == 'royal_a_vs_b_battle';
     final isTagra = template.key == 'tagra_muqabla';
     final isNeonPurple = template.key == 'neon_purple_showdown';
