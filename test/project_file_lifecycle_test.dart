@@ -89,6 +89,9 @@ void main() {
       for (var index = 0; index < 20; index++) {
         await choose(index);
       }
+      await tester.runAsync(() async {
+        await (editor.projectRestoreFuture as Future<void>);
+      });
       await flushSave();
 
       final firstSnapshot =
