@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -28,11 +29,27 @@ class _Gallery extends ImagePickerPlatform {
 }
 
 class _ProjectDirectoryProvider extends PathProviderPlatform {
-  _ProjectDirectoryProvider(this.directory);
+  _ProjectDirectoryProvider(
+    this.directory, {
+    this.firstSupportPathGate,
+    this.firstSupportPathEntered,
+  });
   final Directory directory;
+  final Completer<void>? firstSupportPathGate;
+  final Completer<void>? firstSupportPathEntered;
+  int _supportPathRequests = 0;
 
   @override
-  Future<String?> getApplicationSupportPath() async => directory.path;
+  Future<String?> getApplicationSupportPath() async {
+    if (_supportPathRequests++ == 0 && firstSupportPathGate != null) {
+      if (firstSupportPathEntered != null &&
+          !firstSupportPathEntered!.isCompleted) {
+        firstSupportPathEntered!.complete();
+      }
+      await firstSupportPathGate!.future;
+    }
+    return directory.path;
+  }
 }
 
 void main() {
@@ -123,6 +140,91 @@ void main() {
       expect(File(firstPath).existsSync(), isFalse);
       expect(File(secondPath).existsSync(), isTrue);
       expect(File(thirdPath).existsSync(), isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'photo selected during restore survives the older saved snapshot',
+    (tester) async {
+      final root =
+          Directory.systemTemp.createTempSync('voting-restore-race-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final support = Directory('${root.path}/support')..createSync();
+      final project = Directory('${support.path}/voting_pro_project')
+        ..createSync();
+      final oldA = File('${project.path}/side_a_1.png')
+        ..writeAsBytesSync(img.encodePng(
+          img.Image(width: 40, height: 60, numChannels: 4),
+        ));
+      final oldB = File('${project.path}/side_b_1.png')
+        ..writeAsBytesSync(img.encodePng(
+          img.Image(width: 40, height: 60, numChannels: 4),
+        ));
+      final newSource = File('${root.path}/new-photo.png')
+        ..writeAsBytesSync(img.encodePng(
+          img.Image(width: 48, height: 64, numChannels: 4),
+        ));
+
+      final restoreGate = Completer<void>();
+      final restoreEntered = Completer<void>();
+      final gallery = _Gallery()..nextImage = XFile(newSource.path);
+      final oldPicker = ImagePickerPlatform.instance;
+      final oldPathProvider = PathProviderPlatform.instance;
+      ImagePickerPlatform.instance = gallery;
+      PathProviderPlatform.instance = _ProjectDirectoryProvider(
+        support,
+        firstSupportPathGate: restoreGate,
+        firstSupportPathEntered: restoreEntered,
+      );
+      SharedPreferences.setMockInitialValues({
+        _projectKey: jsonEncode({
+          'version': 1,
+          'imageA': oldA.path,
+          'imageB': oldB.path,
+        }),
+      });
+      addTearDown(() {
+        ImagePickerPlatform.instance = oldPicker;
+        PathProviderPlatform.instance = oldPathProvider;
+      });
+
+      tester.view.physicalSize = const Size(600, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(const MaterialApp(home: Editor()));
+      final editor = tester.state(find.byType(Editor)) as dynamic;
+      await tester.runAsync(() async {
+        await restoreEntered.future;
+      });
+
+      // The restore is deliberately paused while the user chooses a new A photo.
+      await tester.runAsync(() => editor.pick(true) as Future<void>);
+      await tester.pump();
+      restoreGate.complete();
+
+      await tester.runAsync(() async {
+        await (editor.projectRestoreFuture as Future<void>);
+      });
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.runAsync(() => Future<void>.delayed(
+            const Duration(milliseconds: 200),
+          ));
+      await tester.pumpAndSettle();
+
+      final prefs = await SharedPreferences.getInstance();
+      final saved =
+          jsonDecode(prefs.getString(_projectKey)!) as Map<String, dynamic>;
+      final backup =
+          jsonDecode(prefs.getString(_backupKey)!) as Map<String, dynamic>;
+      expect(saved['imageA'], isNot(oldA.path));
+      expect(saved['imageB'], oldB.path);
+      expect(File(saved['imageA'] as String).existsSync(), isTrue);
+      expect(backup['imageA'], oldA.path);
+      expect(File(oldA.path).existsSync(), isTrue);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
