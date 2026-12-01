@@ -11,6 +11,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voting_pro/app_language.dart';
 import 'package:voting_pro/main.dart';
+import 'package:voting_pro/widgets/template_photo_viewport.dart';
 
 class _Gallery extends ImagePickerPlatform {
   XFile? nextImage;
@@ -80,13 +81,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Finder photo(String side) => find.byWidgetPredicate(
-          (widget) =>
-              widget is Image &&
-              widget.key is ValueKey<String> &&
-              (widget.key! as ValueKey<String>).value.startsWith(
-                    'editor-photo-$side-',
-                  ),
+    Finder viewport(String side) =>
+        find.byKey(ValueKey('editor-photo-viewport-$side'));
+    Finder photo(String side) => find.descendant(
+          of: viewport(side),
+          matching: find.byType(Image),
         );
     String path(Finder finder) =>
         (tester.widget<Image>(finder).image as FileImage).file.path;
