@@ -151,8 +151,7 @@ void main() {
   testWidgets(
     'photo selected during restore survives the older saved snapshot',
     (tester) async {
-      final root =
-          Directory.systemTemp.createTempSync('voting-restore-race-');
+      final root = Directory.systemTemp.createTempSync('voting-restore-race-');
       addTearDown(() => root.deleteSync(recursive: true));
       final support = Directory('${root.path}/support')..createSync();
       final project = Directory('${support.path}/voting_pro_project')
