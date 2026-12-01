@@ -250,6 +250,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   Future<void> _saveQueue = Future<void>.value();
   bool _isRestoringProject = true;
   bool _isRestartingProject = false;
+  bool _isApplyingRestoredProjectState = false;
+  bool _projectChangedDuringRestore = false;
+  final Set<bool> _photoSidesChangedDuringRestore = <bool>{};
+  late final Future<void> projectRestoreFuture;
   final Set<String> _pendingProjectFiles = {};
   final Set<String> _inFlightProjectFiles = {};
   final Set<Future<void>> _inFlightProjectOperations = {};
@@ -536,12 +540,18 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _restoreProject();
+    projectRestoreFuture = _restoreProject();
   }
 
   @override
   void setState(VoidCallback fn) {
     super.setState(fn);
+    if (_isRestoringProject) {
+      if (!_isApplyingRestoredProjectState) {
+        _projectChangedDuringRestore = true;
+      }
+      return;
+    }
     _scheduleProjectSave();
   }
 
@@ -1094,319 +1104,347 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
       await _loadSavedCustomFonts(data);
       if (!mounted) return;
-      setState(() {
-        a = imageA != null && imageA.existsSync() ? imageA : null;
-        b = imageB != null && imageB.existsSync() ? imageB : null;
-        _inlineOriginalPhotos.clear();
-        for (final side in [true, false]) {
-          final path = data[side ? 'inlineOriginalA' : 'inlineOriginalB'];
-          if (path is String && path.isNotEmpty && projectFile(path).existsSync() && (side ? a : b) != null) {
-            _inlineOriginalPhotos[side] = projectFile(path);
+      final preservePhotoA = _photoSidesChangedDuringRestore.contains(true);
+      final preservePhotoB = _photoSidesChangedDuringRestore.contains(false);
+      _isApplyingRestoredProjectState = true;
+      try {
+        setState(() {
+          if (!preservePhotoA) {
+            a = imageA != null && imageA.existsSync() ? imageA : null;
           }
-        }
-        background = Color((_projectNumber(data['background'])?.toInt() ?? const Color(0xFF000000).value).clamp(0, 0xffffffff).toInt());
-        frameColor = Color((_projectNumber(data['frameColor'])?.toInt() ?? gold.value).clamp(0, 0xffffffff).toInt());
-        frameWidth = (_projectNumber(data['frameWidth']) ?? 3).clamp(0.0, 24.0).toDouble();
-        canvasRatio = (_projectNumber(data['canvasRatio']) ?? 4 / 3).clamp(0.5, 3.0).toDouble();
-        overlays
-          ..clear()
-          ..addAll((_projectList(data['overlays'])).whereType<String>());
-        textOverlayIds
-          ..clear()
-          ..addAll((_projectList(data['textOverlayIds'])).whereType<num>().map((v) => v.toInt()));
-        stickerOverlayIds
-          ..clear()
-          ..addAll((_projectList(data['stickerOverlayIds'])).whereType<num>().map((v) => v.toInt()));
-        textPositions.clear();
-        final positions = data['textPositions'];
-        if (positions is Map) {
-          for (final entry in positions.entries) {
-            final index = int.tryParse(entry.key.toString());
-            if (index != null) textPositions[index] = _offsetFromJson(entry.value);
+          if (!preservePhotoB) {
+            b = imageB != null && imageB.existsSync() ? imageB : null;
           }
-        }
-        textScales.clear();
-        final scales = data['textScales'];
-        if (scales is Map) {
-          for (final entry in scales.entries) {
-            final index = int.tryParse(entry.key.toString());
-            if (index != null && _projectNumber(entry.value) != null) textScales[index] = (entry.value as num).toDouble();
-          }
-        }
-        textFonts.clear();
-        final fonts = data['textFonts'];
-        if (fonts is Map) {
-          for (final entry in fonts.entries) {
-            final index = int.tryParse(entry.key.toString());
-            if (index != null && entry.value is String) textFonts[index] = entry.value as String;
-          }
-        }
-        textAlignments.clear();
-        final savedAlignments = data['textAlignments'];
-        if (savedAlignments is Map) {
-          for (final entry in savedAlignments.entries) {
-            final index = int.tryParse(entry.key.toString());
-            if (index != null && (entry.value == 'left' || entry.value == 'center' || entry.value == 'right')) {
-              textAlignments[index] = entry.value as String;
+          _inlineOriginalPhotos.clear();
+          for (final side in [true, false]) {
+            if (_photoSidesChangedDuringRestore.contains(side)) continue;
+            final path = data[side ? 'inlineOriginalA' : 'inlineOriginalB'];
+            if (path is String && path.isNotEmpty && projectFile(path).existsSync() && (side ? a : b) != null) {
+              _inlineOriginalPhotos[side] = projectFile(path);
             }
           }
-        }
-        textLetterSpacings.clear();
-        final savedSpacings = data['textLetterSpacings'];
-        if (savedSpacings is Map) {
-          for (final entry in savedSpacings.entries) {
-            final index = int.tryParse(entry.key.toString());
-            if (index != null && _projectNumber(entry.value) != null) {
-              textLetterSpacings[index] = (entry.value as num).toDouble().clamp(-1.0, 8.0).toDouble();
+          background = Color((_projectNumber(data['background'])?.toInt() ?? const Color(0xFF000000).value).clamp(0, 0xffffffff).toInt());
+          frameColor = Color((_projectNumber(data['frameColor'])?.toInt() ?? gold.value).clamp(0, 0xffffffff).toInt());
+          frameWidth = (_projectNumber(data['frameWidth']) ?? 3).clamp(0.0, 24.0).toDouble();
+          canvasRatio = (_projectNumber(data['canvasRatio']) ?? 4 / 3).clamp(0.5, 3.0).toDouble();
+          overlays
+            ..clear()
+            ..addAll((_projectList(data['overlays'])).whereType<String>());
+          textOverlayIds
+            ..clear()
+            ..addAll((_projectList(data['textOverlayIds'])).whereType<num>().map((v) => v.toInt()));
+          stickerOverlayIds
+            ..clear()
+            ..addAll((_projectList(data['stickerOverlayIds'])).whereType<num>().map((v) => v.toInt()));
+          textPositions.clear();
+          final positions = data['textPositions'];
+          if (positions is Map) {
+            for (final entry in positions.entries) {
+              final index = int.tryParse(entry.key.toString());
+              if (index != null) textPositions[index] = _offsetFromJson(entry.value);
             }
           }
-        }
-        boldTextOverlayIds
-          ..clear()
-          ..addAll((_projectList(data['boldTextOverlayIds'])).whereType<num>().map((v) => v.toInt()));
-
-        italicTextOverlayIds
-          ..clear()
-          ..addAll((_projectList(data['italicTextOverlayIds'])).whereType<num>().map((v) => v.toInt()));
-        underlineTextOverlayIds
-          ..clear()
-          ..addAll((_projectList(data['underlineTextOverlayIds'])).whereType<num>().map((v) => v.toInt()));
-        strikeTextOverlayIds
-          ..clear()
-          ..addAll((_projectList(data['strikeTextOverlayIds'])).whereType<num>().map((v) => v.toInt()));
-        textOpacities.clear();
-        final storedOpacities = data['textOpacities'];
-        if (storedOpacities is Map) {
-          for (final entry in storedOpacities.entries) {
-            final index = int.tryParse(entry.key.toString());
-            if (index != null && _projectNumber(entry.value) != null) {
-              textOpacities[index] = (entry.value as num).toDouble().clamp(0.1, 1.0).toDouble();
+          textScales.clear();
+          final scales = data['textScales'];
+          if (scales is Map) {
+            for (final entry in scales.entries) {
+              final index = int.tryParse(entry.key.toString());
+              if (index != null && _projectNumber(entry.value) != null) textScales[index] = (entry.value as num).toDouble();
             }
           }
-        }
-        textLineHeights.clear();
-        final storedLineHeights = data['textLineHeights'];
-        if (storedLineHeights is Map) {
-          for (final entry in storedLineHeights.entries) {
-            final index = int.tryParse(entry.key.toString());
-            if (index != null && _projectNumber(entry.value) != null) {
-              textLineHeights[index] = (entry.value as num).toDouble().clamp(0.8, 2.5).toDouble();
+          textFonts.clear();
+          final fonts = data['textFonts'];
+          if (fonts is Map) {
+            for (final entry in fonts.entries) {
+              final index = int.tryParse(entry.key.toString());
+              if (index != null && entry.value is String) textFonts[index] = entry.value as String;
             }
           }
-        }
-
-        textOutlineWidths.clear();
-        final savedStrokeWidths = data['textOutlineWidths'];
-        if (savedStrokeWidths is Map) {
-          for (final entry in savedStrokeWidths.entries) {
-            final index = int.tryParse(entry.key.toString());
-            if (index != null && _projectNumber(entry.value) != null) {
-              textOutlineWidths[index] = (entry.value as num).toDouble().clamp(0.0, 8.0).toDouble();
-            }
-          }
-        }
-        textOutlineColors.clear();
-        final savedStrokeColors = data['textOutlineColors'];
-        if (savedStrokeColors is Map) {
-          for (final entry in savedStrokeColors.entries) {
-            final index = int.tryParse(entry.key.toString());
-            if (index != null && _projectNumber(entry.value) != null) {
-              textOutlineColors[index] = Color((entry.value as num).toInt().clamp(0, 0xffffffff).toInt());
-            }
-          }
-        }
-        textCurves.clear();
-        final savedCurves = data['textCurves'];
-        if (savedCurves is Map) {
-          for (final entry in savedCurves.entries) {
-            final index = int.tryParse(entry.key.toString());
-            if (index != null && _projectNumber(entry.value) != null) {
-              textCurves[index] = (entry.value as num).toDouble().clamp(-1.0, 1.0).toDouble();
-            }
-          }
-        }
-        gradientTextOverlayIds
-          ..clear()
-          ..addAll((_projectList(data['gradientTextOverlayIds'])).whereType<num>().map((v) => v.toInt()));
-        customFontPaths.clear();
-        final savedCustomFonts = data['customFontPaths'];
-        if (savedCustomFonts is Map) {
-          for (final entry in savedCustomFonts.entries) {
-            final index = int.tryParse(entry.key.toString());
-            final family = textFonts[index];
-            if (index != null && entry.value is String &&
-                family != null && _loadedCustomFontFamilies.contains(family)) {
-              customFontPaths[index] = entry.value as String;
-            }
-          }
-        }
-        textBgDesigns.clear();
-        final savedDesigns = data['textBgDesigns'];
-        if (savedDesigns is Map) {
-          for (final entry in savedDesigns.entries) {
-            final index = int.tryParse(entry.key.toString());
-            final name = entry.value;
-            if (index != null && name is String &&
-                (name == 'solid' || premiumTextBackgrounds.containsKey(name))) {
-              textBgDesigns[index] = name;
-            }
-          }
-        }
-        void readBgColors() {
-          textBgColors.clear();
-          final saved = data['textBgColors'];
-          if (saved is Map) {
-            for (final e in saved.entries) {
-              final i = int.tryParse(e.key.toString());
-              if (i != null && _projectNumber(e.value) != null) textBgColors[i] = Color((e.value as num).toInt().clamp(0, 0xffffffff).toInt());
-            }
-          }
-        }
-        void readBgValues(String key, Map<int, double> dest, double max) {
-          dest.clear();
-          final saved = data[key];
-          if (saved is Map) {
-            for (final e in saved.entries) {
-              final i = int.tryParse(e.key.toString());
-              if (i != null && _projectNumber(e.value) != null) {
-                dest[i] = (e.value as num).toDouble().clamp(0.0, max).toDouble();
+          textAlignments.clear();
+          final savedAlignments = data['textAlignments'];
+          if (savedAlignments is Map) {
+            for (final entry in savedAlignments.entries) {
+              final index = int.tryParse(entry.key.toString());
+              if (index != null && (entry.value == 'left' || entry.value == 'center' || entry.value == 'right')) {
+                textAlignments[index] = entry.value as String;
               }
             }
           }
-        }
-        readBgColors();
-        readBgValues('textBgOpacities', textBgOpacities, 1);
-        readBgValues('textBgPaddings', textBgPaddings, 24);
-        readBgValues('textBgRadii', textBgRadii, 36);
-        readBgValues('textBgBorders', textBgBorders, 6);
-        readBgValues('textShadowStrengths', textShadowStrengths, 1);
-        readBgValues('textBgShadows', textBgShadows, 24);
-        _disabledTextBackgrounds
-          ..clear()
-          ..addAll((_projectList(data['disabledTextBackgrounds']))
-              .whereType<int>());
-        textBgGradients..clear()..addAll(
-          (_projectList(data['textBgGradients'])).whereType<num>().map((e) => e.toInt()));
-        textColors.clear();
-        final colors = data['textColors'];
-        if (colors is Map) {
-          for (final entry in colors.entries) {
-            final index = int.tryParse(entry.key.toString());
-            if (index != null && _projectNumber(entry.value) != null) {
-              textColors[index] = Color((entry.value as num).toInt().clamp(0, 0xffffffff).toInt());
+          textLetterSpacings.clear();
+          final savedSpacings = data['textLetterSpacings'];
+          if (savedSpacings is Map) {
+            for (final entry in savedSpacings.entries) {
+              final index = int.tryParse(entry.key.toString());
+              if (index != null && _projectNumber(entry.value) != null) {
+                textLetterSpacings[index] = (entry.value as num).toDouble().clamp(-1.0, 8.0).toDouble();
+              }
             }
           }
-        }
+          boldTextOverlayIds
+            ..clear()
+            ..addAll((_projectList(data['boldTextOverlayIds'])).whereType<num>().map((v) => v.toInt()));
 
-        textGlowColors.clear();
-        final savedGlowColors = data['textGlowColors'];
-        if (savedGlowColors is Map) {
-          for (final entry in savedGlowColors.entries) {
-            final index = int.tryParse(entry.key.toString());
-            if (index != null && _projectNumber(entry.value) != null) {
-              textGlowColors[index] = Color((entry.value as num).toInt().clamp(0, 0xffffffff).toInt());
+          italicTextOverlayIds
+            ..clear()
+            ..addAll((_projectList(data['italicTextOverlayIds'])).whereType<num>().map((v) => v.toInt()));
+          underlineTextOverlayIds
+            ..clear()
+            ..addAll((_projectList(data['underlineTextOverlayIds'])).whereType<num>().map((v) => v.toInt()));
+          strikeTextOverlayIds
+            ..clear()
+            ..addAll((_projectList(data['strikeTextOverlayIds'])).whereType<num>().map((v) => v.toInt()));
+          textOpacities.clear();
+          final storedOpacities = data['textOpacities'];
+          if (storedOpacities is Map) {
+            for (final entry in storedOpacities.entries) {
+              final index = int.tryParse(entry.key.toString());
+              if (index != null && _projectNumber(entry.value) != null) {
+                textOpacities[index] = (entry.value as num).toDouble().clamp(0.1, 1.0).toDouble();
+              }
             }
           }
-        }
-
-        textGlowStrengths.clear();
-        final savedGlowStrengths = data['textGlowStrengths'];
-        if (savedGlowStrengths is Map) {
-          for (final entry in savedGlowStrengths.entries) {
-            final index = int.tryParse(entry.key.toString());
-            if (index != null && _projectNumber(entry.value) != null) {
-              textGlowStrengths[index] =
-                  (entry.value as num).toDouble().clamp(0.0, 200.0).toDouble();
+          textLineHeights.clear();
+          final storedLineHeights = data['textLineHeights'];
+          if (storedLineHeights is Map) {
+            for (final entry in storedLineHeights.entries) {
+              final index = int.tryParse(entry.key.toString());
+              if (index != null && _projectNumber(entry.value) != null) {
+                textLineHeights[index] = (entry.value as num).toDouble().clamp(0.8, 2.5).toDouble();
+              }
             }
           }
-        }
-        tagraStickerOverlays
-          ..clear()
-          ..addAll((_projectList(data['tagraStickerOverlays'])).whereType<Map<Object?, Object?>>().map((item) {
-            final overlay = _TagraStickerOverlay(asset: item['asset'] as String);
-            overlay.position = _offsetFromJson(item['position']);
-            overlay.scale = (_projectNumber(item['scale']) ?? 1.0).clamp(0.1, 8.0).toDouble();
-            return overlay;
-          }));
-        letterOverlays
-          ..clear()
-          ..addAll((_projectList(data['letterOverlays'])).whereType<Map<Object?, Object?>>().map((item) {
-            final overlay = _LetterStyleOverlay(asset: item['asset'] as String, sideA: item['sideA'] as bool? ?? true);
-            overlay.position = _offsetFromJson(item['position'], const Offset(30, 30));
-            overlay.scale = (_projectNumber(item['scale']) ?? 1.0).clamp(0.1, 8.0).toDouble();
-            return overlay;
-          }));
-        leftVotingSticker = VotingStickerCatalog.migrate(
-          _projectString(data['leftVotingSticker']),
-        );
-        rightVotingSticker = VotingStickerCatalog.migrate(
-          _projectString(data['rightVotingSticker']),
-        );
-        selectedStylishFrame = _projectString(data['selectedStylishFrame']);
-        selectedReadyMadeTemplate = _projectString(data['selectedReadyMadeTemplate']);
-        _templateANameEdited = _projectBool(data['templateANameEdited']) ?? false;
-        _templateBNameEdited = _projectBool(data['templateBNameEdited']) ?? false;
-        aSideLabelText = _projectString(data['aSideLabelText']) ?? 'A SIDE';
-        bSideLabelText = _projectString(data['bSideLabelText']) ?? 'B SIDE';
-        aSideLabelPosition = _offsetFromJson(data['aSideLabelPosition']);
-        selectedASideLabel = _projectString(data['selectedASideLabel']);
-        selectedBSideLabel = _projectString(data['selectedBSideLabel']);
-        showVs = _projectBool(data['showVs']) ?? true;
-        vsOffset = _offsetFromJson(data['vsOffset']);
-        vsScale = (_projectNumber(data['vsScale']) ?? 1.0).clamp(0.25, 5.0).toDouble();
-        vsStyle = _projectString(data['vsStyle']) ?? 'Classic';
-        final photoBackgrounds = data['photoBackgrounds'];
-        if (photoBackgrounds is Map) {
-          for (final sideA in [true, false]) {
-            final preset = photoBackgrounds[sideA ? 'a' : 'b'];
-            if (preset is String && (_photoPalettes.containsKey(preset) || PhotoScene.byId.containsKey(preset))) {
-              _photoBackgrounds[sideA] = preset;
+
+          textOutlineWidths.clear();
+          final savedStrokeWidths = data['textOutlineWidths'];
+          if (savedStrokeWidths is Map) {
+            for (final entry in savedStrokeWidths.entries) {
+              final index = int.tryParse(entry.key.toString());
+              if (index != null && _projectNumber(entry.value) != null) {
+                textOutlineWidths[index] = (entry.value as num).toDouble().clamp(0.0, 8.0).toDouble();
+              }
             }
           }
-        }
-        final photoScales = data['photoScales'];
-        if (photoScales is Map) {
-          _photoScales[true] = (_projectNumber(photoScales['a']) ?? 1.0).clamp(1.0, 5.0).toDouble();
-          _photoScales[false] = (_projectNumber(photoScales['b']) ?? 1.0).clamp(1.0, 5.0).toDouble();
-        }
-        final photoOffsets = data['photoOffsets'];
-        if (photoOffsets is Map) {
-          _photoOffsets[true] = _offsetFromJson(photoOffsets['a']);
-          _photoOffsets[false] = _offsetFromJson(photoOffsets['b']);
-        }
+          textOutlineColors.clear();
+          final savedStrokeColors = data['textOutlineColors'];
+          if (savedStrokeColors is Map) {
+            for (final entry in savedStrokeColors.entries) {
+              final index = int.tryParse(entry.key.toString());
+              if (index != null && _projectNumber(entry.value) != null) {
+                textOutlineColors[index] = Color((entry.value as num).toInt().clamp(0, 0xffffffff).toInt());
+              }
+            }
+          }
+          textCurves.clear();
+          final savedCurves = data['textCurves'];
+          if (savedCurves is Map) {
+            for (final entry in savedCurves.entries) {
+              final index = int.tryParse(entry.key.toString());
+              if (index != null && _projectNumber(entry.value) != null) {
+                textCurves[index] = (entry.value as num).toDouble().clamp(-1.0, 1.0).toDouble();
+              }
+            }
+          }
+          gradientTextOverlayIds
+            ..clear()
+            ..addAll((_projectList(data['gradientTextOverlayIds'])).whereType<num>().map((v) => v.toInt()));
+          customFontPaths.clear();
+          final savedCustomFonts = data['customFontPaths'];
+          if (savedCustomFonts is Map) {
+            for (final entry in savedCustomFonts.entries) {
+              final index = int.tryParse(entry.key.toString());
+              final family = textFonts[index];
+              if (index != null && entry.value is String &&
+                  family != null && _loadedCustomFontFamilies.contains(family)) {
+                customFontPaths[index] = entry.value as String;
+              }
+            }
+          }
+          textBgDesigns.clear();
+          final savedDesigns = data['textBgDesigns'];
+          if (savedDesigns is Map) {
+            for (final entry in savedDesigns.entries) {
+              final index = int.tryParse(entry.key.toString());
+              final name = entry.value;
+              if (index != null && name is String &&
+                  (name == 'solid' || premiumTextBackgrounds.containsKey(name))) {
+                textBgDesigns[index] = name;
+              }
+            }
+          }
+          void readBgColors() {
+            textBgColors.clear();
+            final saved = data['textBgColors'];
+            if (saved is Map) {
+              for (final e in saved.entries) {
+                final i = int.tryParse(e.key.toString());
+                if (i != null && _projectNumber(e.value) != null) textBgColors[i] = Color((e.value as num).toInt().clamp(0, 0xffffffff).toInt());
+              }
+            }
+          }
+          void readBgValues(String key, Map<int, double> dest, double max) {
+            dest.clear();
+            final saved = data[key];
+            if (saved is Map) {
+              for (final e in saved.entries) {
+                final i = int.tryParse(e.key.toString());
+                if (i != null && _projectNumber(e.value) != null) {
+                  dest[i] = (e.value as num).toDouble().clamp(0.0, max).toDouble();
+                }
+              }
+            }
+          }
+          readBgColors();
+          readBgValues('textBgOpacities', textBgOpacities, 1);
+          readBgValues('textBgPaddings', textBgPaddings, 24);
+          readBgValues('textBgRadii', textBgRadii, 36);
+          readBgValues('textBgBorders', textBgBorders, 6);
+          readBgValues('textShadowStrengths', textShadowStrengths, 1);
+          readBgValues('textBgShadows', textBgShadows, 24);
+          _disabledTextBackgrounds
+            ..clear()
+            ..addAll((_projectList(data['disabledTextBackgrounds']))
+                .whereType<int>());
+          textBgGradients..clear()..addAll(
+            (_projectList(data['textBgGradients'])).whereType<num>().map((e) => e.toInt()));
+          textColors.clear();
+          final colors = data['textColors'];
+          if (colors is Map) {
+            for (final entry in colors.entries) {
+              final index = int.tryParse(entry.key.toString());
+              if (index != null && _projectNumber(entry.value) != null) {
+                textColors[index] = Color((entry.value as num).toInt().clamp(0, 0xffffffff).toInt());
+              }
+            }
+          }
 
-        final templatePhotoScales = data['templatePhotoScales'];
-        if (templatePhotoScales is Map) {
-          _templatePhotoScales[true] =
-              (_projectNumber(templatePhotoScales['a']) ?? 1.0).clamp(0.65, 7.0).toDouble();
-          _templatePhotoScales[false] =
-              (_projectNumber(templatePhotoScales['b']) ?? 1.0).clamp(0.65, 7.0).toDouble();
-        }
-        final templatePhotoOffsets = data['templatePhotoOffsets'];
-        if (templatePhotoOffsets is Map) {
-          _templatePhotoOffsets[true] =
-              _offsetFromJson(templatePhotoOffsets['a']);
-          _templatePhotoOffsets[false] =
-              _offsetFromJson(templatePhotoOffsets['b']);
-        }
+          textGlowColors.clear();
+          final savedGlowColors = data['textGlowColors'];
+          if (savedGlowColors is Map) {
+            for (final entry in savedGlowColors.entries) {
+              final index = int.tryParse(entry.key.toString());
+              if (index != null && _projectNumber(entry.value) != null) {
+                textGlowColors[index] = Color((entry.value as num).toInt().clamp(0, 0xffffffff).toInt());
+              }
+            }
+          }
 
-        // Old saved projects may refer to templates no longer installed.
-        // Return to the classic canvas without clearing either saved photo,
-        // text, or any data for templates that still exist.
-        if (selectedReadyMadeTemplate != null &&
-            !_readyTemplateOptions.any(
-              (template) => template.key == selectedReadyMadeTemplate)) {
-          selectedReadyMadeTemplate = null;
-          _templateANameEdited = false;
-          _templateBNameEdited = false;
-          canvasRatio = 4 / 3;
-          background = dark;
-          frameColor = gold;
-          frameWidth = 3;
-        }
+          textGlowStrengths.clear();
+          final savedGlowStrengths = data['textGlowStrengths'];
+          if (savedGlowStrengths is Map) {
+            for (final entry in savedGlowStrengths.entries) {
+              final index = int.tryParse(entry.key.toString());
+              if (index != null && _projectNumber(entry.value) != null) {
+                textGlowStrengths[index] =
+                    (entry.value as num).toDouble().clamp(0.0, 200.0).toDouble();
+              }
+            }
+          }
+          tagraStickerOverlays
+            ..clear()
+            ..addAll((_projectList(data['tagraStickerOverlays'])).whereType<Map<Object?, Object?>>().map((item) {
+              final overlay = _TagraStickerOverlay(asset: item['asset'] as String);
+              overlay.position = _offsetFromJson(item['position']);
+              overlay.scale = (_projectNumber(item['scale']) ?? 1.0).clamp(0.1, 8.0).toDouble();
+              return overlay;
+            }));
+          letterOverlays
+            ..clear()
+            ..addAll((_projectList(data['letterOverlays'])).whereType<Map<Object?, Object?>>().map((item) {
+              final overlay = _LetterStyleOverlay(asset: item['asset'] as String, sideA: item['sideA'] as bool? ?? true);
+              overlay.position = _offsetFromJson(item['position'], const Offset(30, 30));
+              overlay.scale = (_projectNumber(item['scale']) ?? 1.0).clamp(0.1, 8.0).toDouble();
+              return overlay;
+            }));
+          leftVotingSticker = VotingStickerCatalog.migrate(
+            _projectString(data['leftVotingSticker']),
+          );
+          rightVotingSticker = VotingStickerCatalog.migrate(
+            _projectString(data['rightVotingSticker']),
+          );
+          selectedStylishFrame = _projectString(data['selectedStylishFrame']);
+          selectedReadyMadeTemplate = _projectString(data['selectedReadyMadeTemplate']);
+          _templateANameEdited = _projectBool(data['templateANameEdited']) ?? false;
+          _templateBNameEdited = _projectBool(data['templateBNameEdited']) ?? false;
+          aSideLabelText = _projectString(data['aSideLabelText']) ?? 'A SIDE';
+          bSideLabelText = _projectString(data['bSideLabelText']) ?? 'B SIDE';
+          aSideLabelPosition = _offsetFromJson(data['aSideLabelPosition']);
+          selectedASideLabel = _projectString(data['selectedASideLabel']);
+          selectedBSideLabel = _projectString(data['selectedBSideLabel']);
+          showVs = _projectBool(data['showVs']) ?? true;
+          vsOffset = _offsetFromJson(data['vsOffset']);
+          vsScale = (_projectNumber(data['vsScale']) ?? 1.0).clamp(0.25, 5.0).toDouble();
+          vsStyle = _projectString(data['vsStyle']) ?? 'Classic';
+          final photoBackgrounds = data['photoBackgrounds'];
+          if (photoBackgrounds is Map) {
+            for (final sideA in [true, false]) {
+              if (_photoSidesChangedDuringRestore.contains(sideA)) {
+                _photoBackgrounds.remove(sideA);
+                continue;
+              }
+              final preset = photoBackgrounds[sideA ? 'a' : 'b'];
+              if (preset is String && (_photoPalettes.containsKey(preset) || PhotoScene.byId.containsKey(preset))) {
+                _photoBackgrounds[sideA] = preset;
+              }
+            }
+          }
+          final photoScales = data['photoScales'];
+          if (photoScales is Map) {
+            if (!preservePhotoA) {
+              _photoScales[true] = (_projectNumber(photoScales['a']) ?? 1.0).clamp(1.0, 5.0).toDouble();
+            }
+            if (!preservePhotoB) {
+              _photoScales[false] = (_projectNumber(photoScales['b']) ?? 1.0).clamp(1.0, 5.0).toDouble();
+            }
+          }
+          final photoOffsets = data['photoOffsets'];
+          if (photoOffsets is Map) {
+            if (!preservePhotoA) _photoOffsets[true] = _offsetFromJson(photoOffsets['a']);
+            if (!preservePhotoB) _photoOffsets[false] = _offsetFromJson(photoOffsets['b']);
+          }
 
-        showTextTools = false;
-      });
+          final templatePhotoScales = data['templatePhotoScales'];
+          if (templatePhotoScales is Map) {
+            if (!preservePhotoA) {
+              _templatePhotoScales[true] =
+                  (_projectNumber(templatePhotoScales['a']) ?? 1.0).clamp(0.65, 7.0).toDouble();
+            }
+            if (!preservePhotoB) {
+              _templatePhotoScales[false] =
+                  (_projectNumber(templatePhotoScales['b']) ?? 1.0).clamp(0.65, 7.0).toDouble();
+            }
+          }
+          final templatePhotoOffsets = data['templatePhotoOffsets'];
+          if (templatePhotoOffsets is Map) {
+            if (!preservePhotoA) {
+              _templatePhotoOffsets[true] =
+                  _offsetFromJson(templatePhotoOffsets['a']);
+            }
+            if (!preservePhotoB) {
+              _templatePhotoOffsets[false] =
+                  _offsetFromJson(templatePhotoOffsets['b']);
+            }
+          }
+
+          // Old saved projects may refer to templates no longer installed.
+          // Return to the classic canvas without clearing either saved photo,
+          // text, or any data for templates that still exist.
+          if (selectedReadyMadeTemplate != null &&
+              !_readyTemplateOptions.any(
+                (template) => template.key == selectedReadyMadeTemplate)) {
+            selectedReadyMadeTemplate = null;
+            _templateANameEdited = false;
+            _templateBNameEdited = false;
+            canvasRatio = 4 / 3;
+            background = dark;
+            frameColor = gold;
+            frameWidth = 3;
+          }
+
+          showTextTools = false;
+        });
+      } finally {
+        _isApplyingRestoredProjectState = false;
+      }
       if (recoveredPrevious) {
         msg('Recovered the previous saved project. Some recent changes may be missing.');
       } else if (repairedFields) {
@@ -1417,8 +1455,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         msg('Saved project could not be fully restored. Your saved data has been kept.');
       }
     } finally {
+      final needsSave = shouldRewrite || _projectChangedDuringRestore;
+      _projectChangedDuringRestore = false;
       _isRestoringProject = false;
-      if (shouldRewrite && mounted) unawaited(_saveProject());
+      if (needsSave && mounted) unawaited(_saveProject());
     }
   }
 
@@ -1848,6 +1888,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           _pendingProjectFiles.add(previousPhoto.path);
         }
         _pendingProjectFiles.add(newImageFile.path);
+        if (_isRestoringProject) {
+          _photoSidesChangedDuringRestore.add(sideA);
+        }
         setState(() {
           if (sideA) {
             a = newImageFile;
@@ -2237,6 +2280,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         Widget photoLayer(bool sideA) {
           final File? photo = preview ? null : (sideA ? a : b);
           return TemplatePhotoViewport(
+            key: ValueKey('editor-photo-viewport-${sideA ? "A" : "B"}'),
             file: photo,
             background: _templatePhotoBackground(
               sideA,
@@ -2460,6 +2504,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         Widget photoLayer(bool sideA) {
           final File? photo = preview ? null : (sideA ? a : b);
           return TemplatePhotoViewport(
+            key: ValueKey('editor-photo-viewport-${sideA ? "A" : "B"}'),
             file: photo,
             background: _templatePhotoBackground(
               sideA,
@@ -6260,6 +6305,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             ),
           if (file != null)
             TemplatePhotoViewport(
+              key: ValueKey('editor-photo-viewport-${sideA ? "A" : "B"}'),
               file: file,
               scale: _photoScales[sideA] ?? 1.0,
               offset: _photoOffsets[sideA] ?? Offset.zero,
