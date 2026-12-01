@@ -11,7 +11,6 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voting_pro/app_language.dart';
 import 'package:voting_pro/main.dart';
-import 'package:voting_pro/widgets/template_photo_viewport.dart';
 
 class _Gallery extends ImagePickerPlatform {
   XFile? nextImage;
