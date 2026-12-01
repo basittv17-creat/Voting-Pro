@@ -13,6 +13,14 @@ import 'package:voting_pro/widgets/template_photo_viewport.dart';
 
 const _projectKey = 'voting_pro_project_v1';
 
+Future<void> _waitForProjectRestore(WidgetTester tester) async {
+  final editor = tester.state(find.byType(Editor)) as dynamic;
+  await tester.runAsync(() async {
+    await (editor.projectRestoreFuture as Future<void>);
+  });
+  await tester.pumpAndSettle();
+}
+
 File _transparentPhoto(Directory directory, String name, int red) {
   final image = img.Image(width: 48, height: 64, numChannels: 4);
   for (final pixel in image) {
@@ -55,7 +63,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
 
     await tester.pumpWidget(const MaterialApp(home: Editor()));
-    await tester.pumpAndSettle();
+    await _waitForProjectRestore(tester);
 
     Future<void> tapTool(String title) async {
       final target = find.text(title);
@@ -124,7 +132,7 @@ void main() {
       });
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(const MaterialApp(home: Editor()));
-      await tester.pumpAndSettle();
+      await _waitForProjectRestore(tester);
 
       expect(
         find.byType(TemplatePhotoViewport),
