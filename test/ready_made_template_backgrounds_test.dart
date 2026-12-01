@@ -26,7 +26,6 @@ class _TestProjectDirectoryProvider extends PathProviderPlatform {
   Future<String?> getApplicationDocumentsPath() async => directory.path;
 }
 
-
 Future<void> _waitForProjectRestore(WidgetTester tester) async {
   final editor = tester.state(find.byType(Editor)) as dynamic;
   await tester.runAsync(() async {
