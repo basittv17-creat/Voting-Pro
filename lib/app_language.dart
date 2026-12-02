@@ -80,6 +80,20 @@ class AppLanguage {
     "Apply Cutout to Photo A": "تصویر A پر کٹ آؤٹ لگائیں",
     "Apply Cutout to Photo B": "تصویر B پر کٹ آؤٹ لگائیں",
     "Leaving or switching pictures will discard the current cutout and its Undo history. Use Apply Cutout to save your work first.": "تصویر بدلنے سے موجودہ کٹ آؤٹ اور تبدیلیوں کی ہسٹری ختم ہو جائے گی۔ پہلے کٹ آؤٹ محفوظ کریں۔",
+    "Restoring project…":
+        "پروجیکٹ بحال ہو رہا ہے…",
+    "Saved project could not be restored. Your saved data has been kept.":
+        "محفوظ پروجیکٹ بحال نہیں ہو سکا۔ آپ کا محفوظ ڈیٹا موجود ہے۔",
+    "Recovered the previous saved project. Some recent changes may be missing.":
+        "پہلے محفوظ کیا گیا پروجیکٹ بحال ہو گیا۔ کچھ حالیہ تبدیلیاں غائب ہو سکتی ہیں۔",
+    "Some damaged project settings were reset. Your poster content was preserved.":
+        "پروجیکٹ کی کچھ خراب ترتیبات ری سیٹ کر دی گئیں۔ پوسٹر کا مواد محفوظ ہے۔",
+    "Saved project could not be fully restored. Your saved data has been kept.":
+        "محفوظ پروجیکٹ مکمل طور پر بحال نہیں ہو سکا۔ آپ کا محفوظ ڈیٹا موجود ہے۔",
+    "Edit name for side A":
+        "اے سائیڈ کا نام تبدیل کریں",
+    "Edit name for side B":
+        "بی سائیڈ کا نام تبدیل کریں",
     "Add name": "نام لکھیں",
     "Tagra Muqabla Stickers": "تگڑا مقابلہ اسٹیکرز",
     "Previous edit restored": "پچھلی تبدیلی بحال ہوگئی",

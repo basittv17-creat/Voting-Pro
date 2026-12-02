@@ -43,6 +43,28 @@ void main() {
     expect(AppLanguage.tr('My Custom Poster Name'), 'My Custom Poster Name');
   });
 
+  test('recovery feedback and side-specific actions are localized', () {
+    const messages = [
+      'Restoring project…',
+      'Saved project could not be restored. Your saved data has been kept.',
+      'Recovered the previous saved project. Some recent changes may be missing.',
+      'Some damaged project settings were reset. Your poster content was preserved.',
+      'Saved project could not be fully restored. Your saved data has been kept.',
+      'Edit name for side A',
+      'Edit name for side B',
+    ];
+    for (final locale in ['ur', 'hi']) {
+      AppLanguage.current = locale;
+      for (final message in messages) {
+        expect(AppLanguage.tr(message), isNot(message));
+      }
+      expect(
+        AppLanguage.tr('Edit name for side A'),
+        isNot(AppLanguage.tr('Edit name for side B')),
+      );
+    }
+  });
+
   test('user text and unknown asset labels are not altered', () {
     AppLanguage.current = 'ur';
     expect(AppLanguage.tr('My Custom Poster Name'), 'My Custom Poster Name');

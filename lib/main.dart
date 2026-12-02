@@ -96,7 +96,7 @@ class _SplashScreenState extends State<SplashScreen>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2200),
+      duration: const Duration(milliseconds: 450),
     )..forward();
 
     _controller.addStatusListener((status) {
@@ -254,6 +254,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   bool _projectChangedDuringRestore = false;
   final Set<bool> _photoSidesChangedDuringRestore = <bool>{};
   late final Future<void> projectRestoreFuture;
+
+  @visibleForTesting
+  Future<void> get projectSaveFuture => _saveQueue;
   final Set<String> _pendingProjectFiles = {};
   final Set<String> _inFlightProjectFiles = {};
   final Set<Future<void>> _inFlightProjectOperations = {};
@@ -770,7 +773,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     };
   }
 
-  Future<void> _cleanProjectImages(Set<String> obsolete) async {
+  Future<void> _cleanProjectImages(
+    Set<String> obsolete, {
+    bool protectLivePhotos = false,
+  }) async {
     if (obsolete.isEmpty) return;
     final docs = await cutoutDirectory();
     final dir = await _projectDirectory();
@@ -785,7 +791,16 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       for (final owned in [file, if (cutout) MaskHistory.sidecar(file)]) {
         final regular = kIsWeb ? await owned.exists() :
             await FileSystemEntity.type(owned.path, followLinks: false) == FileSystemEntityType.file;
-        if (regular) await owned.delete();
+        if (!regular) continue;
+        if (protectLivePhotos &&
+            (_inFlightProjectFiles.contains(path) ||
+                _pendingProjectFiles.contains(path) ||
+                a?.path == path ||
+                b?.path == path ||
+                _inlineOriginalPhotos.values.any((file) => file.path == path))) {
+          continue;
+        }
+        await owned.delete();
       }
     }
   }
@@ -819,7 +834,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
     await collect(dir, projectImage);
     if (docs.path != dir.path) await collect(docs, cutoutImage);
-    await _cleanProjectImages(obsolete);
+    await _cleanProjectImages(obsolete, protectLivePhotos: true);
   }
 
   List<double> _offsetJson(Offset value) => <double>[value.dx, value.dy];
@@ -1456,7 +1471,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       final needsSave = shouldRewrite || _projectChangedDuringRestore;
       _projectChangedDuringRestore = false;
       _isRestoringProject = false;
-      if (needsSave && mounted) unawaited(_saveProject());
+      if (mounted) {
+        super.setState(() {});
+        if (needsSave) unawaited(_saveProject());
+      }
     }
   }
 
@@ -2705,11 +2723,19 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   }
 
   Widget _buildReadyTemplateThumbnail(
+    BuildContext context,
     ({String key, String name, Color base, Color accent, String frame,
       String aLabel, String bLabel, String vs}) template,
   ) {
+    final cacheWidth = (136 * MediaQuery.devicePixelRatioOf(context)).ceil();
     final arena = TagraArena.fromId(template.key);
-    if (arena != null) return TagraArenaPoster(arena: arena, urdu: AppLanguage.isUrdu);
+    if (arena != null) {
+      return TagraArenaPoster(
+        arena: arena,
+        urdu: AppLanguage.isUrdu,
+        artworkCacheWidth: cacheWidth,
+      );
+    }
     final isRoyal = template.key == 'royal_a_vs_b_battle';
     final isTagra = template.key == 'tagra_muqabla';
     final isNeonPurple = template.key == 'neon_purple_showdown';
@@ -2738,20 +2764,22 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           ),
           if (isMetallic)
             Image.asset('assets/templates/Metallic_VS_Battle_Template.png',
-              fit: BoxFit.contain, filterQuality: FilterQuality.medium)
+              fit: BoxFit.contain, cacheWidth: cacheWidth, filterQuality: FilterQuality.medium)
           else if (isNeonPurple)
             Image.asset('assets/templates/Neon_Purple_VS_Template.png',
-              fit: BoxFit.contain, filterQuality: FilterQuality.medium)
+              fit: BoxFit.contain, cacheWidth: cacheWidth, filterQuality: FilterQuality.medium)
           else if (isRoyal)
             Image.asset(
               'assets/templates/Royal_A_vs_B_Battle_Template.png',
               fit: BoxFit.fill,
+              cacheWidth: cacheWidth,
               filterQuality: FilterQuality.medium,
             )
           else if (isTagra)
             Image.asset(
               'assets/templates/Tagra_Muqabla_Template.png',
               fit: BoxFit.fill,
+              cacheWidth: cacheWidth,
               filterQuality: FilterQuality.medium,
             )
           else ...[
@@ -2852,7 +2880,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                             ]
                           : null,
                     ),
-                    child: _buildReadyTemplateThumbnail(template),
+                    child: _buildReadyTemplateThumbnail(context, template),
                   ),
                 ),
                 const SizedBox(height: 5),
@@ -6492,10 +6520,22 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         openTextTools();
       }
     },
-    child: Scaffold(
+    child: ExcludeFocus(
+      excluding: _isRestoringProject,
+      child: AbsorbPointer(
+        absorbing: _isRestoringProject,
+        child: Scaffold(
     key: _editorScaffoldKey,
     endDrawer: _buildSettingsDrawer(),
     body: SafeArea(child: Column(children: [
+    if (_isRestoringProject)
+      Semantics(
+        liveRegion: true,
+        child: Text(
+          AppLanguage.tr('Restoring project…'),
+          textDirection: AppLanguage.direction,
+        ),
+      ),
     Padding(padding: const EdgeInsets.all(14), child: Column(children: [
       Row(children: [
         const Icon(Icons.workspace_premium, color: gold, size: 34),
@@ -6509,7 +6549,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               style: const TextStyle(fontSize: 10, letterSpacing: 2)),
           ])),
         SizedBox(
-          width: 40, height: 40,
+          width: 48, height: 48,
           child: IconButton(
             tooltip: AppLanguage.tr('Settings'),
             padding: EdgeInsets.zero,
@@ -7627,7 +7667,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               ]),
             ),
     ),
-  ]))));
+  ]))))));
 }
 
 class _PhotoSelectionGlow extends CustomPainter {

@@ -59,7 +59,7 @@ void main() {
     }
 
     final originalA = makePhoto('first-a', 20, 12);
-    final originalB = makePhoto('first-b', 12, 20);
+    final originalB = makePhoto('first-b', 20, 12);
     final replacement = makePhoto('replacement-a', 24, 16);
     final replacementB = makePhoto('replacement-b', 16, 24);
 
@@ -82,10 +82,8 @@ void main() {
 
     Finder viewport(String side) =>
         find.byKey(ValueKey('editor-photo-viewport-$side'));
-    Finder photo(String side) => find.descendant(
-          of: viewport(side),
-          matching: find.byType(Image),
-        );
+    Finder photo(String side) =>
+        find.descendant(of: viewport(side), matching: find.byType(Image));
     String path(Finder finder) =>
         (tester.widget<Image>(finder).image as FileImage).file.path;
 
@@ -95,6 +93,12 @@ void main() {
     final photoB = photo('B');
     final originalPathA = path(photoA);
     final originalPathB = path(photoB);
+    final zoomIn = find.text('Zoom In');
+    await tester.ensureVisible(zoomIn);
+    for (var step = 0; step < 5; step++) {
+      await tester.tap(zoomIn);
+      await tester.pump();
+    }
     final originalPositionB = tester.getTopLeft(photoB);
     final drag = await tester.startGesture(tester.getCenter(photoB));
     await drag.moveBy(const Offset(23, 0));

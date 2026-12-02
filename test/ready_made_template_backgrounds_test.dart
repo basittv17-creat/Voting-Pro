@@ -26,10 +26,13 @@ class _TestProjectDirectoryProvider extends PathProviderPlatform {
   Future<String?> getApplicationDocumentsPath() async => directory.path;
 }
 
-Future<void> _waitForProjectRestore(WidgetTester tester) async {
-  final editor = tester.state(find.byType(Editor)) as dynamic;
+Future<void> _openRestoredEditor(WidgetTester tester) async {
   await tester.runAsync(() async {
-    await (editor.projectRestoreFuture as Future<void>);
+    await tester.pumpWidget(const MaterialApp(home: Editor()));
+    final editor = tester.state(find.byType(Editor)) as dynamic;
+    await (editor.projectRestoreFuture as Future<void>).timeout(
+      const Duration(seconds: 5),
+    );
   });
   await tester.pumpAndSettle();
 }
@@ -53,126 +56,126 @@ void main() {
   tearDown(() => AppLanguage.current = 'en');
 
   testWidgets(
-      'Ready-made templates open independent A/B background panels after cutout',
-      (
-    tester,
-  ) async {
-    final directory =
-        Directory.systemTemp.createTempSync('voting-template-bg-');
-    addTearDown(() => directory.deleteSync(recursive: true));
-    final photoA = _transparentPhoto(directory, 'photo-a', 220);
-    final photoB = _transparentPhoto(directory, 'photo-b', 40);
-    final oldPathProvider = PathProviderPlatform.instance;
-    PathProviderPlatform.instance = _TestProjectDirectoryProvider(directory);
-    addTearDown(() => PathProviderPlatform.instance = oldPathProvider);
+    'Ready-made templates open independent A/B background panels after cutout',
+    (tester) async {
+      final directory = Directory.systemTemp.createTempSync(
+        'voting-template-bg-',
+      );
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final photoA = _transparentPhoto(directory, 'photo-a', 220);
+      final photoB = _transparentPhoto(directory, 'photo-b', 40);
+      final oldPathProvider = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _TestProjectDirectoryProvider(directory);
+      addTearDown(() => PathProviderPlatform.instance = oldPathProvider);
 
-    SharedPreferences.setMockInitialValues({
-      _projectKey: jsonEncode({
-        'imageA': photoA.path,
-        'imageB': photoB.path,
-        'selectedReadyMadeTemplate': 'royal_a_vs_b_battle',
-      }),
-    });
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(393, 820);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-
-    await tester.pumpWidget(const MaterialApp(home: Editor()));
-    await _waitForProjectRestore(tester);
-
-    Future<void> tapTool(String title) async {
-      final target = find.text(title);
-      await tester.ensureVisible(target);
-      await tester.pump();
-      await tester.tap(target);
-      await tester.pump();
-    }
-
-    await tapTool('A BG');
-    expect(find.text('Backgrounds — A Side'), findsOneWidget);
-    expect(find.byType(PhotoBackgroundSettings), findsOneWidget);
-
-    await tapTool('B BG');
-    expect(find.text('Backgrounds — B Side'), findsOneWidget);
-    expect(find.byType(PhotoBackgroundSettings), findsOneWidget);
-
-    final templates = find.text('Templates');
-    await tester.ensureVisible(templates);
-    await tester.pump();
-    await tester.tap(templates);
-    await tester.pump(const Duration(milliseconds: 250));
-    expect(find.text('Backgrounds — B Side'), findsNothing);
-    expect(find.byType(PhotoBackgroundSettings), findsNothing);
-    expect(find.byType(GridView), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  testWidgets(
-      'Every ready-made template renders selected photo backgrounds under both photos',
-      (
-    tester,
-  ) async {
-    final directory =
-        Directory.systemTemp.createTempSync('voting-template-art-');
-    addTearDown(() => directory.deleteSync(recursive: true));
-    final photoA = _transparentPhoto(directory, 'photo-a', 220);
-    final photoB = _transparentPhoto(directory, 'photo-b', 40);
-    final oldPathProvider = PathProviderPlatform.instance;
-    PathProviderPlatform.instance = _TestProjectDirectoryProvider(directory);
-    addTearDown(() => PathProviderPlatform.instance = oldPathProvider);
-    const templates = [
-      'royal_a_vs_b_battle',
-      'tagra_muqabla',
-      'neon_purple_showdown',
-      'metallic_vs_battle',
-      'royal_blue_pink',
-      'classic_crown',
-      'neon_battle',
-      'red_gold_arena',
-      'blue_gold_classic',
-      'tagra_royal_thunder',
-      'tagra_emerald_fire',
-    ];
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(393, 820);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-
-    for (final template in templates) {
       SharedPreferences.setMockInitialValues({
         _projectKey: jsonEncode({
           'imageA': photoA.path,
           'imageB': photoB.path,
-          'selectedReadyMadeTemplate': template,
-          'photoBackgrounds': {'a': 'scene-arena', 'b': 'scene-cage'},
+          'selectedReadyMadeTemplate': 'royal_a_vs_b_battle',
         }),
       });
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpWidget(const MaterialApp(home: Editor()));
-      await _waitForProjectRestore(tester);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(393, 820);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
 
-      expect(
-        find.byType(TemplatePhotoViewport),
-        findsNWidgets(2),
-        reason: '$template must use the shared full-image photo viewport',
-      );
-      for (final side in ['A', 'B']) {
-        final background =
-            find.byKey(ValueKey('template-photo-background-$side'));
-        expect(background, findsOneWidget, reason: template);
-        expect(
-          find.descendant(
-            of: background,
-            matching: find.byType(PhotoSceneArt),
-          ),
-          findsOneWidget,
-          reason: '$template side $side',
-        );
+      await _openRestoredEditor(tester);
+
+      Future<void> tapTool(String title) async {
+        final target = find.text(title);
+        await tester.ensureVisible(target);
+        await tester.pump();
+        await tester.tap(target);
+        await tester.pump();
       }
-      expect(tester.takeException(), isNull, reason: template);
-    }
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+
+      await tapTool('A BG');
+      expect(find.text('Backgrounds — A Side'), findsOneWidget);
+      expect(find.byType(PhotoBackgroundSettings), findsOneWidget);
+
+      await tapTool('B BG');
+      expect(find.text('Backgrounds — B Side'), findsOneWidget);
+      expect(find.byType(PhotoBackgroundSettings), findsOneWidget);
+
+      final templates = find.text('Templates');
+      await tester.ensureVisible(templates);
+      await tester.pump();
+      await tester.tap(templates);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Backgrounds — B Side'), findsNothing);
+      expect(find.byType(PhotoBackgroundSettings), findsNothing);
+      expect(find.byType(GridView), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'Every ready-made template renders selected photo backgrounds under both photos',
+    (tester) async {
+      final directory = Directory.systemTemp.createTempSync(
+        'voting-template-art-',
+      );
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final photoA = _transparentPhoto(directory, 'photo-a', 220);
+      final photoB = _transparentPhoto(directory, 'photo-b', 40);
+      final oldPathProvider = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _TestProjectDirectoryProvider(directory);
+      addTearDown(() => PathProviderPlatform.instance = oldPathProvider);
+      const templates = [
+        'royal_a_vs_b_battle',
+        'tagra_muqabla',
+        'neon_purple_showdown',
+        'metallic_vs_battle',
+        'dart_royal_emerald_battle',
+        'royal_blue_pink',
+        'classic_crown',
+        'neon_battle',
+        'red_gold_arena',
+        'blue_gold_classic',
+        'tagra_royal_thunder',
+        'tagra_emerald_fire',
+      ];
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(393, 820);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      for (final template in templates) {
+        SharedPreferences.setMockInitialValues({
+          _projectKey: jsonEncode({
+            'imageA': photoA.path,
+            'imageB': photoB.path,
+            'selectedReadyMadeTemplate': template,
+            'photoBackgrounds': {'a': 'scene-arena', 'b': 'scene-cage'},
+          }),
+        });
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _openRestoredEditor(tester);
+
+        expect(
+          find.byType(TemplatePhotoViewport),
+          findsNWidgets(2),
+          reason: '$template must use the shared full-image photo viewport',
+        );
+        for (final side in ['A', 'B']) {
+          final background = find.byKey(
+            ValueKey('template-photo-background-$side'),
+          );
+          expect(background, findsOneWidget, reason: template);
+          expect(
+            find.descendant(
+              of: background,
+              matching: find.byType(PhotoSceneArt),
+            ),
+            findsOneWidget,
+            reason: '$template side $side',
+          );
+        }
+        expect(tester.takeException(), isNull, reason: template);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

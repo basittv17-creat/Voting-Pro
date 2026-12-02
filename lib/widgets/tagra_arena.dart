@@ -39,10 +39,12 @@ class TagraArenaPoster extends StatelessWidget {
     this.onTransform,
     this.photoBackgroundBuilder,
     this.exporting = false,
+    this.artworkCacheWidth,
   });
 
   final TagraArena arena;
   final bool urdu, exporting;
+  final int? artworkCacheWidth;
   final File? photoA, photoB;
   final String nameA, nameB;
   final Map<bool, double> scales;
@@ -99,7 +101,11 @@ class TagraArenaPoster extends StatelessWidget {
               ),
             Positioned.fill(
               child: IgnorePointer(
-                child: Image.asset(arena.asset, fit: BoxFit.fill),
+                child: Image.asset(
+                  arena.asset,
+                  fit: BoxFit.fill,
+                  cacheWidth: artworkCacheWidth,
+                ),
               ),
             ),
             for (final side in [true, false])
@@ -132,6 +138,11 @@ class TagraArenaPoster extends StatelessWidget {
                                   (urdu && (side ? nameA : nameB).isEmpty)
                               ? TextDirection.rtl
                               : TextDirection.ltr,
+                          semanticsLabel: exporting || onName == null
+                              ? null
+                              : AppLanguage.tr(side
+                                  ? 'Edit name for side A'
+                                  : 'Edit name for side B'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontFamily: 'NotoNastaliqUrdu',

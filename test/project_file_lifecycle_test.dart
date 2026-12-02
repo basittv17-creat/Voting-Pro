@@ -59,8 +59,9 @@ void main() {
   testWidgets(
     'rapid photo replacements clean staged files and retain one durable backup',
     (tester) async {
-      final root =
-          Directory.systemTemp.createTempSync('voting-file-lifecycle-');
+      final root = Directory.systemTemp.createTempSync(
+        'voting-file-lifecycle-',
+      );
       addTearDown(() => root.deleteSync(recursive: true));
       final support = Directory('${root.path}/support')..createSync();
       final gallery = _Gallery();
@@ -81,13 +82,21 @@ void main() {
 
       XFile makePhoto(int index) {
         final source = File('${root.path}/source-$index.png')
-          ..writeAsBytesSync(img.encodePng(
-            img.Image(width: 32 + index, height: 48 + index, numChannels: 4),
-          ));
+          ..writeAsBytesSync(
+            img.encodePng(
+              img.Image(width: 32 + index, height: 48 + index, numChannels: 4),
+            ),
+          );
         return XFile(source.path);
       }
 
-      await tester.pumpWidget(const MaterialApp(home: Editor()));
+      await tester.runAsync(() async {
+        await tester.pumpWidget(const MaterialApp(home: Editor()));
+        final editor = tester.state(find.byType(Editor)) as dynamic;
+        await (editor.projectRestoreFuture as Future<void>).timeout(
+          const Duration(seconds: 5),
+        );
+      });
       await tester.pumpAndSettle();
       final editor = tester.state(find.byType(Editor)) as dynamic;
       final prefs = await SharedPreferences.getInstance();
@@ -99,19 +108,18 @@ void main() {
       }
 
       Future<void> flushSave() async {
-        await tester.pump(const Duration(milliseconds: 700));
-        await tester.runAsync(() => Future<void>.delayed(
-              const Duration(milliseconds: 200),
-            ));
+        await tester.runAsync(() async {
+          editor.didChangeAppLifecycleState(AppLifecycleState.inactive);
+          await (editor.projectSaveFuture as Future<void>).timeout(
+            const Duration(seconds: 5),
+          );
+        });
         await tester.pumpAndSettle();
       }
 
       for (var index = 0; index < 20; index++) {
         await choose(index);
       }
-      await tester.runAsync(() async {
-        await (editor.projectRestoreFuture as Future<void>);
-      });
       await flushSave();
 
       final firstSnapshot =
@@ -157,17 +165,17 @@ void main() {
       final project = Directory('${support.path}/voting_pro_project')
         ..createSync();
       final oldA = File('${project.path}/side_a_1.png')
-        ..writeAsBytesSync(img.encodePng(
-          img.Image(width: 40, height: 60, numChannels: 4),
-        ));
+        ..writeAsBytesSync(
+          img.encodePng(img.Image(width: 40, height: 60, numChannels: 4)),
+        );
       final oldB = File('${project.path}/side_b_1.png')
-        ..writeAsBytesSync(img.encodePng(
-          img.Image(width: 40, height: 60, numChannels: 4),
-        ));
+        ..writeAsBytesSync(
+          img.encodePng(img.Image(width: 40, height: 60, numChannels: 4)),
+        );
       final newSource = File('${root.path}/new-photo.png')
-        ..writeAsBytesSync(img.encodePng(
-          img.Image(width: 48, height: 64, numChannels: 4),
-        ));
+        ..writeAsBytesSync(
+          img.encodePng(img.Image(width: 48, height: 64, numChannels: 4)),
+        );
 
       final restoreGate = Completer<void>();
       final restoreEntered = Completer<void>();
@@ -197,25 +205,40 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(const MaterialApp(home: Editor()));
-      final editor = tester.state(find.byType(Editor)) as dynamic;
       await tester.runAsync(() async {
-        await restoreEntered.future;
+        await tester.pumpWidget(const MaterialApp(home: Editor()));
+        final editor = tester.state(find.byType(Editor)) as dynamic;
+        await restoreEntered.future.timeout(const Duration(seconds: 5));
+        try {
+          expect(find.text('Restoring project…'), findsOneWidget);
+          expect(
+            tester
+                .widget<AbsorbPointer>(
+                  find.ancestor(
+                    of: find.text('Restoring project…'),
+                    matching: find.byWidgetPredicate(
+                      (widget) => widget is AbsorbPointer && widget.absorbing,
+                    ),
+                  ),
+                )
+                .absorbing,
+            isTrue,
+          );
+          await (editor.pick(true) as Future<void>).timeout(
+            const Duration(seconds: 5),
+          );
+        } finally {
+          restoreGate.complete();
+        }
+        await (editor.projectRestoreFuture as Future<void>).timeout(
+          const Duration(seconds: 5),
+        );
+        await (editor.projectSaveFuture as Future<void>).timeout(
+          const Duration(seconds: 5),
+        );
       });
-
-      // Pause restore while the user selects a replacement for Photo A.
-      await tester.runAsync(() => editor.pick(true) as Future<void>);
-      await tester.pump();
-      restoreGate.complete();
-
-      await tester.runAsync(() async {
-        await (editor.projectRestoreFuture as Future<void>);
-      });
-      await tester.pump(const Duration(milliseconds: 700));
-      await tester.runAsync(() => Future<void>.delayed(
-            const Duration(milliseconds: 200),
-          ));
       await tester.pumpAndSettle();
+      expect(find.text('Restoring project…'), findsNothing);
 
       final prefs = await SharedPreferences.getInstance();
       final saved =

@@ -323,6 +323,20 @@ const hindiStrings = <String, String>{
   "Historic fortress": "ऐतिहासिक किला",
   "Purple neon tunnel": "बैंगनी नीऑन सुरंग",
   "Leaving or switching pictures will discard the current cutout and its Undo history. Use Apply Cutout to save your work first.": "फोटो बदलने से कटआउट और बदलाव का इतिहास हट जाएगा। पहले कटआउट सहेजें।",
+  "Restoring project…":
+      "प्रोजेक्ट वापस लाया जा रहा है…",
+  "Saved project could not be restored. Your saved data has been kept.":
+      "सहेजा हुआ प्रोजेक्ट वापस नहीं लाया जा सका। आपका सहेजा हुआ डेटा सुरक्षित है।",
+  "Recovered the previous saved project. Some recent changes may be missing.":
+      "पहले सहेजा हुआ प्रोजेक्ट वापस आ गया है। कुछ हालिया बदलाव गायब हो सकते हैं।",
+  "Some damaged project settings were reset. Your poster content was preserved.":
+      "प्रोजेक्ट की कुछ खराब सेटिंग रीसेट की गईं। आपके पोस्टर की सामग्री सुरक्षित है।",
+  "Saved project could not be fully restored. Your saved data has been kept.":
+      "सहेजा हुआ प्रोजेक्ट पूरी तरह वापस नहीं लाया जा सका। आपका सहेजा हुआ डेटा सुरक्षित है।",
+  "Edit name for side A":
+      "A साइड का नाम बदलें",
+  "Edit name for side B":
+      "B साइड का नाम बदलें",
   "Add name": "नाम लिखें",
   "Tagra Muqabla Stickers": "तगड़ा मुकाबला स्टिकर",
 };
