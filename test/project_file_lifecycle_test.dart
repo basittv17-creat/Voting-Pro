@@ -177,17 +177,10 @@ void main() {
           img.encodePng(img.Image(width: 48, height: 64, numChannels: 4)),
         );
 
-      final restoreGate = Completer<void>();
-      final restoreEntered = Completer<void>();
       final gallery = _Gallery()..nextImage = XFile(newSource.path);
       final oldPicker = ImagePickerPlatform.instance;
       final oldPathProvider = PathProviderPlatform.instance;
       ImagePickerPlatform.instance = gallery;
-      PathProviderPlatform.instance = _ProjectDirectoryProvider(
-        support,
-        firstSupportPathGate: restoreGate,
-        firstSupportPathEntered: restoreEntered,
-      );
       SharedPreferences.setMockInitialValues({
         _projectKey: jsonEncode({
           'version': 1,
@@ -206,10 +199,17 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.runAsync(() async {
+        final restoreGate = Completer<void>();
+        final restoreEntered = Completer<void>();
+        PathProviderPlatform.instance = _ProjectDirectoryProvider(
+          support,
+          firstSupportPathGate: restoreGate,
+          firstSupportPathEntered: restoreEntered,
+        );
         await tester.pumpWidget(const MaterialApp(home: Editor()));
         final editor = tester.state(find.byType(Editor)) as dynamic;
-        await restoreEntered.future.timeout(const Duration(seconds: 5));
         try {
+          await restoreEntered.future.timeout(const Duration(seconds: 5));
           expect(find.text('Restoring project…'), findsOneWidget);
           expect(
             tester
