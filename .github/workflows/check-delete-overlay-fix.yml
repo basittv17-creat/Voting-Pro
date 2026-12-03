@@ -139,7 +139,7 @@ jobs:
               "_clearCanvasSelection();",
               "isExportingPoster = true;",
               "await WidgetsBinding.instance.endOfFrame;",
-              "shot.capture(pixelRatio: 2.5)",
+              "shot.capture(pixelRatio: pixelRatio)",
               "isExportingPoster = false",
           ]
           for item in required_capture:
@@ -174,6 +174,7 @@ jobs:
                   raise SystemExit(f"::error::{method} does not use the shared poster capture function.")
           print("Poster capture clears selection controls, waits for the frame, captures the canvas, and is used by save/share.")
           PY
+          flutter test test/poster_export_test.dart
 
       - name: Verify ready-made template inventory and mappings
         shell: bash

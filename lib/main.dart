@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:async';
@@ -34,6 +35,8 @@ import 'widgets/bg_remover_page.dart';
 import 'widgets/premium_vs.dart';
 import 'widgets/premium_voting_sticker.dart';
 import 'widgets/editor_options_panel.dart';
+import 'widgets/poster_guides.dart';
+import 'widgets/voting_details_dialog.dart';
 
 import 'widgets/vs_styles_panel.dart';
 import 'services/poster_share_cache.dart';
@@ -264,6 +267,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   final picker = ImagePicker();
   final shot = ScreenshotController();
+  final _posterCaptureKey = GlobalKey();
+  bool _showPosterGuides = false;
   File? a, b;
   Color background = const Color(0xFF000000), frameColor = gold;
   double frameWidth = 3, canvasRatio = 4 / 3;
@@ -2031,7 +2036,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     });
     try {
       await WidgetsBinding.instance.endOfFrame;
-      return await shot.capture(pixelRatio: 2.5);
+      if (!mounted) return null;
+      final size = _posterCaptureKey.currentContext?.size;
+      if (size == null || !size.isFinite || size.isEmpty) return null;
+      // Use the design's aspect ratio instead of the device's pixel density.
+      final pixelRatio = math.min(1080 / size.shortestSide,
+          3840 / size.longestSide);
+      return await shot.capture(pixelRatio: pixelRatio);
     } finally {
       if (mounted) {
         setState(() {
@@ -3107,10 +3118,15 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   Widget _canvasOptions() => _optionScroll(
         Wrap(spacing: 8, runSpacing: 8, children: [
+          FilterChip(
+            label: Text(AppLanguage.tr('Show layout guides')),
+            selected: _showPosterGuides,
+            onSelected: (selected) =>
+                setState(() => _showPosterGuides = selected),
+          ),
           for (final (label, ratio) in const <(String, double)>[
             ('Poster 4:5', 4 / 5),
             ('Portrait 3:4', 3 / 4),
-            ('Portrait 4:3', 4 / 3),
             ('Portrait 2:3', 2 / 3),
             ('Story 9:16', 9 / 16),
             ('Square 1:1', 1),
@@ -4030,17 +4046,36 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       ),
     );
     if (value != null && value.isNotEmpty && mounted) {
-      _rememberTextEdit();
-      setState(() {
-        overlays.add(value);
-        final index = overlays.length - 1;
-        textOverlayIds.add(index);
-        textFonts[index] = RegExp(r'[\u0600-\u06FF]').hasMatch(value)
-            ? 'NotoNastaliqUrdu'
-            : 'RobotoLocal';
-        _selectCanvasObject(textIndex: index);
-      });
+      _insertPosterText(value);
     }
+  }
+
+  Future<void> _addVotingDetails() async {
+    final details = await showDialog<String>(
+      context: context,
+      builder: (_) => const VotingDetailsDialog(),
+    );
+    if (details != null && mounted) {
+      _insertPosterText(details, withBackground: true);
+    }
+  }
+
+  void _insertPosterText(String value, {bool withBackground = false}) {
+    _rememberTextEdit();
+    setState(() {
+      overlays.add(value);
+      final index = overlays.length - 1;
+      textOverlayIds.add(index);
+      textFonts[index] = RegExp(r'[\u0600-\u06FF]').hasMatch(value)
+          ? 'NotoNastaliqUrdu'
+          : 'RobotoLocal';
+      if (withBackground) {
+        _enableTextBackground(index);
+        textBgOpacities[index] = 1.0;
+        textColors[index] = Colors.white;
+      }
+      _selectCanvasObject(textIndex: index);
+    });
   }
 
 
@@ -5764,6 +5799,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               children: [
                 _textToolbarButton(Icons.add, 'Add Text', addText),
                 _textToolbarButton(Icons.edit, 'Edit Text', editSelectedText),
+                _textToolbarButton(Icons.event_note, 'Voting details',
+                    _addVotingDetails, width: 76),
                 _textToolbarButton(
                   Icons.palette_outlined,
                   'Color',
@@ -6586,7 +6623,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     child: ExcludeFocus(
       excluding: _isRestoringProject,
       child: AbsorbPointer(
-        absorbing: _isRestoringProject,
+        absorbing: _isRestoringProject || isExportingPoster,
         child: Scaffold(
     key: _editorScaffoldKey,
     endDrawer: _buildSettingsDrawer(),
@@ -6653,7 +6690,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             setState(_clearCanvasSelection);
           }
         },
-        child: Screenshot(controller: shot, child: AspectRatio(aspectRatio: canvasRatio, child: Container(
+        child: Screenshot(key: _posterCaptureKey, controller: shot, child: AspectRatio(aspectRatio: canvasRatio, child: Container(
         padding: selectedReadyMadeTemplate == null ? const EdgeInsets.all(7) : EdgeInsets.zero,
         decoration: selectedReadyMadeTemplate == null
             ? BoxDecoration(color: background, border: Border.all(color: frameColor, width: frameWidth))
@@ -7602,6 +7639,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             ),
           if (selectedReadyMadeTemplate != null)
             Positioned.fill(child: _buildReadyMadeTemplateArtwork()),
+          if (_showPosterGuides && !isExportingPoster)
+            Positioned.fill(
+              child: PosterGuides(story: canvasRatio == 9 / 16),
+            ),
         ]),
       )))),
       if (!isExportingPoster && _hasSelectedAStyle)

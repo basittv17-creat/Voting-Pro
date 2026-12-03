@@ -107,6 +107,56 @@ void main() {
     expect(tester.getRect(main), toolbarBounds);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('Voting details add only the entered fields as editable text',
+      (tester) async {
+    AppLanguage.current = 'en';
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: Editor()));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Text'));
+    await tester.tap(find.text('Text'));
+    await tester.pumpAndSettle();
+    final tool = find.widgetWithText(InkWell, 'Voting details');
+    await tester.ensureVisible(tool);
+    await tester.tapAt(tester.getCenter(tool));
+    await tester.pumpAndSettle();
+
+    final dialog = find.byType(AlertDialog);
+    final add = find.descendant(
+      of: dialog,
+      matching: find.widgetWithText(FilledButton, 'Add'),
+    );
+    expect(tester.widget<FilledButton>(add).onPressed, isNull);
+    Finder field(String label) => find.descendant(
+          of: dialog,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is TextField && widget.decoration?.labelText == label,
+          ),
+        );
+
+    await tester.enterText(field('Voting date'), ' 3 December ');
+    await tester.enterText(field('Voting location'), 'Community hall');
+    await tester.pumpAndSettle();
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+
+    const details = 'Voting date: 3 December\nVoting location: Community hall';
+    final state = tester.state(find.byType(Editor)) as dynamic;
+    expect(state.overlays, [details]);
+    expect(state.selectedTextIndex, 0);
+    await tester.pump(const Duration(milliseconds: 700));
+    final prefs = await SharedPreferences.getInstance();
+    final saved = jsonDecode(prefs.getString('voting_pro_project_v1')!) as Map;
+    expect(saved['overlays'], [details]);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final width in [320.0, 360.0, 393.0, 412.0, 768.0]) {
     testWidgets('All text actions remain reachable at $width dp in Urdu', (
       tester,
@@ -139,7 +189,7 @@ void main() {
           of: tools,
           matching: find.byType(InkWell),
         );
-        expect(cards, findsNWidgets(39));
+        expect(cards, findsNWidgets(40));
         for (final index in [0, 18, 37, 0]) {
           await tester.ensureVisible(cards.at(index));
           await tester.pumpAndSettle();
