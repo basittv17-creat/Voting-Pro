@@ -92,6 +92,41 @@ void main() {
     expect(saved['tagraStickerOverlays'], hasLength(2));
     expect(saved['photoBackgrounds'], {'a': 'Pearl', 'b': 'Black'});
 
+    // A fresh Editor instance must restore every part of the first-launch design.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() async {
+      await tester.pumpWidget(const MaterialApp(home: Editor()));
+      final restored = tester.state(find.byType(Editor)) as dynamic;
+      await (restored.projectRestoreFuture as Future<void>).timeout(
+        const Duration(seconds: 5),
+      );
+      await (restored.projectSaveFuture as Future<void>).timeout(
+        const Duration(seconds: 5),
+      );
+    });
+    await tester.pumpAndSettle();
+
+    final restored = tester.state(find.byType(Editor)) as dynamic;
+    expect(
+      restored.selectedStylishFrame,
+      'assets/stylish_frames/12_golden_border_frame.png',
+    );
+    expect(
+      restored.selectedASideLabel,
+      'assets/label_bars/a_side/A_Side_Style_1.png',
+    );
+    expect(
+      restored.selectedBSideLabel,
+      'assets/label_bars/b_side/B_Side_Style_2.png',
+    );
+    expect(restored.letterOverlays, hasLength(2));
+    expect(restored.tagraStickerOverlays, hasLength(2));
+    expect(
+      find.text('Some damaged project settings were reset. Your poster content was preserved.'),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

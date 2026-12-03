@@ -783,7 +783,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     }
 
     if (data['selectedStylishFrame'] is String &&
-        !stylishFrames.any((entry) => entry.$1 == data['selectedStylishFrame'])) {
+        !stylishFrames.any((entry) => entry.$2 == data['selectedStylishFrame'])) {
       data['selectedStylishFrame'] = null;
     }
     if (data['selectedASideLabel'] is String &&
