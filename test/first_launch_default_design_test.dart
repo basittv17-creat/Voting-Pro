@@ -129,7 +129,8 @@ void main() {
     expect(restored.leftVotingSticker, 'vector:bear');
     expect(restored.rightVotingSticker, 'vector:elephant');
     expect(
-      find.text('Some damaged project settings were reset. Your poster content was preserved.'),
+      find.text(
+          'Some damaged project settings were reset. Your poster content was preserved.'),
       findsNothing,
     );
     expect(tester.takeException(), isNull);
