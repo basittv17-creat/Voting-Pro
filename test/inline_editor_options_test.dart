@@ -94,6 +94,67 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('New Tagra stickers and A/B styles have separate tap targets', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 820);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(const MaterialApp(home: Editor()));
+    final dynamic state = tester.state(find.byType(Editor));
+    await tester.runAsync(() async {
+      await state.projectRestoreFuture;
+    });
+    await tester.pumpAndSettle();
+
+    final gallery = find.descendant(
+      of: _panel,
+      matching: find.byType(Scrollable),
+    );
+    Finder option(String title) =>
+        find.descendant(of: _panel, matching: find.text(title));
+
+    await _tapTool(tester, 'تگڑا مقابلہ اسٹیکرز');
+    for (final title in const [
+      '13 Amethyst Crest',
+      '14 Sapphire Shield',
+      '15 Ruby Comet',
+      '16 Jade Medal',
+    ]) {
+      await tester.scrollUntilVisible(option(title), 72, scrollable: gallery);
+      expect(option(title).hitTestable(), findsOneWidget);
+    }
+    await tester.tap(option('16 Jade Medal'));
+    await tester.pumpAndSettle();
+    const jadeId = 'vector:tagra/Tagra_Muqabla_16_Jade_Medal';
+    expect(state.selectedTagraStickerIndex, 0);
+    expect(state.selectedLetterOverlayIndex, isNull);
+    expect(state.tagraStickerOverlays.single.asset, jadeId);
+
+    for (final (index, title) in const [(0, 'A Style'), (1, 'B Style')]) {
+      await _tapTool(tester, title);
+      final other = state.letterOverlays[1 - index].asset;
+      expect(option(title), findsOneWidget);
+      expect(state.selectedLetterOverlayIndex, index);
+      expect(state.selectedTagraStickerIndex, isNull);
+
+      final secondStyle = option('$title 02');
+      await tester.scrollUntilVisible(secondStyle, 72, scrollable: gallery);
+      await tester.tap(secondStyle);
+      await tester.pumpAndSettle();
+      expect(
+        state.letterOverlays[index].asset,
+        endsWith('${title.replaceAll(' ', '_')}_02.png'),
+      );
+      expect(state.letterOverlays[1 - index].asset, other);
+      expect(state.selectedLetterOverlayIndex, index);
+      expect(state.selectedTagraStickerIndex, isNull);
+      expect(state.tagraStickerOverlays.single.asset, jadeId);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('Canvas choices and emoji update the poster immediately', (
     tester,
   ) async {

@@ -15,6 +15,8 @@ import 'tagra_sticker_paths/sticker_10.dart';
 import 'tagra_sticker_paths/sticker_11.dart';
 import 'tagra_sticker_paths/sticker_12.dart';
 
+part 'tagra_sticker_variants.dart';
+
 typedef _StickerPaths = ({
   double width,
   double height,
@@ -42,7 +44,10 @@ const _stickers = <String, _StickerPaths>{
 class TagraStickerArtwork extends StatelessWidget {
   const TagraStickerArtwork(this.stickerId, {super.key});
 
-  static final ids = List<String>.unmodifiable(_stickers.keys);
+  static final ids = List<String>.unmodifiable([
+    ..._stickers.keys,
+    ..._variants.keys,
+  ]);
   static final _drawings = <String, _StickerDrawing>{};
 
   final String stickerId;
@@ -51,7 +56,13 @@ class TagraStickerArtwork extends StatelessWidget {
   Widget build(BuildContext context) {
     final drawing = _drawings.putIfAbsent(
       stickerId,
-      () => _StickerDrawing(_stickers[stickerId]!),
+      () {
+        final variant = _variants[stickerId];
+        return _StickerDrawing(
+          variant?.artwork ?? _stickers[stickerId]!,
+          variant: variant,
+        );
+      },
     );
     return LayoutBuilder(
       builder: (context, constraints) => CustomPaint(
@@ -82,16 +93,36 @@ Path _readPath(String commands) {
 }
 
 class _StickerDrawing {
-  _StickerDrawing(_StickerPaths paths)
-      : size = Size(paths.width, paths.height) {
+  _StickerDrawing(_StickerPaths paths, {_StickerVariant? variant})
+      : size = variant == null
+            ? Size(paths.width, paths.height)
+            : _StickerVariant.viewport {
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder, Offset.zero & size)
       ..clipRect(Offset.zero & size);
     final paint = Paint();
-    for (final (color, commands) in paths.layers) {
-      final path = _readPath(commands);
-      canvas.drawPath(path, paint..color = Color(color));
+    void draw(Path path, Color color) {
+      canvas.drawPath(path, paint..color = color);
       _paintedPaths.add((bounds: path.getBounds(), path: path));
+    }
+
+    if (variant != null) {
+      for (final (color, commands) in variant.frame) {
+        draw(_readPath(commands), Color(color));
+      }
+    }
+    final offset = Offset(
+      (size.width - paths.width) / 2,
+      (size.height - paths.height) / 2,
+    );
+    for (final (argb, commands) in paths.layers) {
+      final path = _readPath(commands);
+      final color = Color(argb);
+      if (variant == null) {
+        draw(path, color);
+      } else {
+        draw(path.shift(offset), variant.recolor(color));
+      }
     }
     picture = recorder.endRecording();
   }

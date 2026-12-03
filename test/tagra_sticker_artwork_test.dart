@@ -3,11 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:voting_pro/widgets/tagra_sticker_artwork.dart';
 
 void main() {
-  testWidgets('all 12 stickers paint and pass taps through the empty margins', (
+  testWidgets('all 16 stickers paint and pass taps through the empty margins', (
     tester,
   ) async {
     final ids = TagraStickerArtwork.ids;
-    expect(ids, hasLength(12));
+    expect(ids, hasLength(16));
     for (final id in ids) {
       final taps = <String>[];
       await tester.pumpWidget(
