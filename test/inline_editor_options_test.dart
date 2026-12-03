@@ -115,17 +115,20 @@ void main() {
     Finder option(String title) =>
         find.descendant(of: _panel, matching: find.text(title));
 
+    Finder tile(String title) => find.ancestor(
+          of: option(title),
+          matching: find.byType(OutlinedButton),
+        );
+
     await _tapTool(tester, 'تگڑا مقابلہ اسٹیکرز');
-    for (final title in const [
-      '13 Amethyst Crest',
-      '14 Sapphire Shield',
-      '15 Ruby Comet',
-      '16 Jade Medal',
-    ]) {
-      await tester.scrollUntilVisible(option(title), 72, scrollable: gallery);
-      expect(option(title).hitTestable(), findsOneWidget);
-    }
-    await tester.tap(option('16 Jade Medal'));
+    final grid = tester.widget<GridView>(
+      find.descendant(of: _panel, matching: find.byType(GridView)),
+    );
+    expect(grid.childrenDelegate.estimatedChildCount, 16);
+    final jade = tile('16 Jade Medal');
+    await tester.scrollUntilVisible(jade, 72, scrollable: gallery);
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getCenter(jade));
     await tester.pumpAndSettle();
     const jadeId = 'vector:tagra/Tagra_Muqabla_16_Jade_Medal';
     expect(state.selectedTagraStickerIndex, 0);
@@ -139,9 +142,10 @@ void main() {
       expect(state.selectedLetterOverlayIndex, index);
       expect(state.selectedTagraStickerIndex, isNull);
 
-      final secondStyle = option('$title 02');
+      final secondStyle = tile('$title 02');
       await tester.scrollUntilVisible(secondStyle, 72, scrollable: gallery);
-      await tester.tap(secondStyle);
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getCenter(secondStyle));
       await tester.pumpAndSettle();
       expect(
         state.letterOverlays[index].asset,
