@@ -189,7 +189,7 @@ void main() {
           of: tools,
           matching: find.byType(InkWell),
         );
-        expect(cards, findsNWidgets(40));
+        expect(cards, findsNWidgets(41));
         for (final index in [0, 18, 37, 0]) {
           await tester.ensureVisible(cards.at(index));
           await tester.pumpAndSettle();

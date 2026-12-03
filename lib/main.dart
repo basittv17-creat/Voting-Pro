@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'services/project_files.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -3306,11 +3307,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     return AppLanguage.direction;
   }
 
-  TextAlign _textInputAlignment(String value) =>
-      _textInputDirection(value) == TextDirection.rtl
-          ? TextAlign.right
-          : TextAlign.left;
-
   TextAlign _overlayTextAlign(int index) {
     switch (textAlignments[index]) {
       case 'left':
@@ -3872,43 +3868,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           ? newIndex : null;
     }
 
-    final picked = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(AppLanguage.tr('Choose Text for Font')),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              for (final i in candidates)
-                ListTile(
-                  leading: const Icon(Icons.text_fields),
-                  title: Text(
-                    overlays[i],
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text('${AppLanguage.tr('Text')} ${i + 1}'),
-                  onTap: () => Navigator.pop(dialogContext, i),
-                ),
-              const Divider(),
-              ListTile(
-                leading: const Icon(Icons.add),
-                title: Text(AppLanguage.tr('Add New Text')),
-                onTap: () => Navigator.pop(dialogContext, -1),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(AppLanguage.tr('Cancel')),
-          ),
-        ],
-      ),
-    );
+    final picked = await _pickTextLayer('Choose Text for Font', allowAdd: true);
     if (!mounted || picked == null) return null;
     if (picked == -1) {
       await addText();
@@ -3922,6 +3882,70 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     }
     setState(() => _selectCanvasObject(textIndex: picked));
     return picked;
+  }
+
+  Future<int?> _pickTextLayer(String title, {bool allowAdd = false}) async {
+    final candidates = textOverlayIds
+        .where((index) => index >= 0 && index < overlays.length)
+        .toList()
+      ..sort();
+    final revision = _textSelectionRevision;
+    final selected = _selectedTextForEditing;
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(AppLanguage.tr(title)),
+        content: SizedBox(
+          width: 420,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final (order, index) in candidates.indexed)
+                ListTile(
+                  leading: const Icon(Icons.text_fields),
+                  selected: index == selected,
+                  trailing: index == selected ? const Icon(Icons.check) : null,
+                  title: Text(
+                    overlays[index],
+                    textDirection: _textInputDirection(overlays[index]),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text('${AppLanguage.tr('Text')} ${order + 1}'),
+                  onTap: () => Navigator.pop(dialogContext, index),
+                ),
+              if (allowAdd)
+                ListTile(
+                  leading: const Icon(Icons.add),
+                  title: Text(AppLanguage.tr('Add New Text')),
+                  onTap: () => Navigator.pop(dialogContext, -1),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(AppLanguage.tr('Cancel')),
+          ),
+        ],
+      ),
+    );
+    return mounted && revision == _textSelectionRevision ? picked : null;
+  }
+
+  Future<void> _selectTextLayer() async {
+    if (textOverlayIds.isEmpty) {
+      await addText();
+      return;
+    }
+    final index = await _pickTextLayer('Text Layers', allowAdd: true);
+    if (index == null || !mounted) return;
+    if (index == -1) {
+      await addText();
+    } else {
+      setState(() => _selectCanvasObject(textIndex: index));
+    }
   }
 
   Future<void> importSelectedTextFont() async {
@@ -4002,52 +4026,71 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> addText() async {
-    var input = '';
-    final value = await showDialog<String>(
+  Future<String?> _showPosterTextDialog({String? original}) {
+    var input = original ?? '';
+    return showDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, dialogSetState) => AlertDialog(
-          title: Text(AppLanguage.tr('متن شامل کریں')),
-          content: TextField(
-            onChanged: (text) {
-              input = text;
-              dialogSetState(() {});
+        builder: (context, update) {
+          final direction = _textInputDirection(input);
+          final alignment = direction == TextDirection.rtl
+              ? TextAlign.right
+              : TextAlign.left;
+          final decoration = InputDecoration(
+            hintText: AppLanguage.tr('اردو یا English میں ٹیکسٹ لکھیں'),
+            border: const OutlineInputBorder(),
+          );
+          final canSave = input.trim().isNotEmpty &&
+              (original == null || input.trim() != original.trim());
+          void saveText() {
+            if (canSave) Navigator.pop(dialogContext, input.trim());
+          }
+          void changeText(String text) => update(() => input = text);
+
+          return CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.enter, control: true):
+                  saveText,
+              const SingleActivator(LogicalKeyboardKey.enter, meta: true):
+                  saveText,
             },
-            autofocus: true,
-            keyboardType: TextInputType.multiline,
-            textCapitalization: TextCapitalization.sentences,
-            minLines: 2,
-            maxLines: 6,
-            textDirection: _textInputDirection(input),
-            textAlign: _textInputAlignment(input),
-            decoration: InputDecoration(
-              hintText: AppLanguage.tr('اردو یا English میں ٹیکسٹ لکھیں'),
-              border: const OutlineInputBorder(),
+            child: AlertDialog(
+              scrollable: true,
+              title: Text(AppLanguage.tr(
+                original == null ? 'متن شامل کریں' : 'Edit Text',
+              )),
+              content: TextFormField(
+                initialValue: original,
+                onChanged: changeText,
+                autofocus: true,
+                keyboardType: TextInputType.multiline,
+                textCapitalization: TextCapitalization.sentences,
+                minLines: 2,
+                maxLines: 5,
+                textDirection: direction,
+                textAlign: alignment,
+                decoration: decoration,
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: Text(AppLanguage.tr('Cancel')),
+                ),
+                FilledButton(
+                  onPressed: canSave ? saveText : null,
+                  child: Text(AppLanguage.tr(original == null ? 'Add' : 'Save')),
+                ),
+              ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                FocusScope.of(dialogContext).unfocus();
-                Navigator.pop(dialogContext);
-              },
-              child: Text(AppLanguage.tr('Cancel')),
-            ),
-            FilledButton(
-              onPressed: () {
-                FocusScope.of(dialogContext).unfocus();
-                Navigator.pop(dialogContext, input.trim());
-              },
-              child: Text(AppLanguage.tr('Add')),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
-    if (value != null && value.isNotEmpty && mounted) {
-      _insertPosterText(value);
-    }
+  }
+
+  Future<void> addText() async {
+    final value = await _showPosterTextDialog();
+    if (value != null && mounted) _insertPosterText(value);
   }
 
   Future<void> _addVotingDetails() async {
@@ -4082,70 +4125,54 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
 
   Future<void> editSelectedText() async {
-    final index = selectedTextIndex;
-
-    if (index == null ||
-        index < 0 ||
-        index >= overlays.length ||
-        !textOverlayIds.contains(index)) {
-      msg('پہلے وہ ٹیکسٹ منتخب کریں جسے تبدیل کرنا ہے۔');
+    if (textOverlayIds.isEmpty) {
+      await addText();
       return;
     }
-
+    final index = _selectedTextForEditing ?? await _pickTextLayer('Edit Text');
+    if (!mounted || index == null) return;
+    if (_selectedTextForEditing != index) {
+      setState(() => _selectCanvasObject(textIndex: index));
+    }
     final revision = _textSelectionRevision;
-    final initialText = overlays[index];
-    var input = initialText;
+    final value = await _showPosterTextDialog(original: overlays[index]);
+    if (value != null) _replaceSelectedText(index, revision, value);
+  }
 
+  Future<void> _changeSelectedTextCase() async {
+    final index = _activeTextIndex;
+    if (index == null) return;
+    final revision = _textSelectionRevision;
+    final original = overlays[index];
     final value = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, dialogSetState) => AlertDialog(
-          title: Text(AppLanguage.tr('Edit Text')),
-          content: TextFormField(
-            initialValue: initialText,
-            onChanged: (text) {
-              input = text;
-              dialogSetState(() {});
-            },
-            autofocus: true,
-            keyboardType: TextInputType.multiline,
-            textCapitalization: TextCapitalization.sentences,
-            minLines: 2,
-            maxLines: 6,
-            textDirection: _textInputDirection(input),
-            textAlign: _textInputAlignment(input),
-            decoration: InputDecoration(
-              hintText: AppLanguage.tr('اپنا ٹیکسٹ یہاں تبدیل کریں'),
-              border: const OutlineInputBorder(),
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(AppLanguage.tr('Text case')),
+        children: [
+          for (final (label, result) in [
+            ('UPPERCASE', original.toUpperCase()),
+            ('lowercase', original.toLowerCase()),
+          ])
+            ListTile(
+              enabled: result != original,
+              title: Text(AppLanguage.tr(label)),
+              onTap: () => Navigator.pop(dialogContext, result),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(AppLanguage.tr('Cancel')),
-            ),
-            FilledButton.icon(
-              onPressed: () => Navigator.pop(
-                dialogContext,
-                input.trim(),
-              ),
-              icon: const Icon(Icons.check),
-              label: Text(AppLanguage.tr('Save')),
-            ),
-          ],
-        ),
+        ],
       ),
     );
+    if (value != null) _replaceSelectedText(index, revision, value);
+  }
 
-
-    if (value != null && value.isNotEmpty && mounted &&
-        _textSelectionRevision == revision &&
-        _selectedTextForEditing == index) {
-      _rememberTextEdit();
-      setState(() {
-        overlays[index] = value;
-      });
+  void _replaceSelectedText(int index, int revision, String value) {
+    if (!mounted ||
+        _textSelectionRevision != revision ||
+        _selectedTextForEditing != index ||
+        overlays[index] == value) {
+      return;
     }
+    _rememberTextEdit();
+    setState(() => overlays[index] = value);
   }
 
   List<Shadow> _textGlowShadows(int index) {
@@ -5473,6 +5500,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           Icons.keyboard_arrow_down,
           () => adjustSelectedTextCurve(-0.2),
         ),
+        TextPanelAction('Text case', Icons.text_format, _changeSelectedTextCase),
         TextPanelAction('Duplicate', Icons.copy, duplicateSelectedText),
       ],
       textColor: active == null
@@ -5799,6 +5827,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               children: [
                 _textToolbarButton(Icons.add, 'Add Text', addText),
                 _textToolbarButton(Icons.edit, 'Edit Text', editSelectedText),
+                _textToolbarButton(Icons.layers_outlined, 'Text Layers',
+                    _selectTextLayer, width: 68),
                 _textToolbarButton(Icons.event_note, 'Voting details',
                     _addVotingDetails, width: 76),
                 _textToolbarButton(
@@ -5882,17 +5912,21 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                   'Import TTF/OTF',
                   importSelectedTextFont,
                 ),
-                _textToolbarButton(Icons.format_bold, 'Bold', toggleSelectedTextBold),
-                _textToolbarButton(Icons.format_italic, 'Italic', toggleTextItalic),
+                _textToolbarButton(Icons.format_bold, 'Bold', toggleSelectedTextBold,
+                    active: boldTextOverlayIds.contains(_selectedTextForEditing)),
+                _textToolbarButton(Icons.format_italic, 'Italic', toggleTextItalic,
+                    active: italicTextOverlayIds.contains(_selectedTextForEditing)),
                 _textToolbarButton(
                   Icons.format_underline,
                   'Underline',
                   toggleTextUnderline,
+                  active: underlineTextOverlayIds.contains(_selectedTextForEditing),
                 ),
                 _textToolbarButton(
                   Icons.strikethrough_s,
                   'Strikethrough',
                   toggleTextStrikethrough,
+                  active: strikeTextOverlayIds.contains(_selectedTextForEditing),
                 ),
                 _textToolbarButton(Icons.style, 'Text Presets', chooseTextPreset),
                 _textToolbarButton(Icons.copy, 'Duplicate', duplicateSelectedText),
