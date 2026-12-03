@@ -257,6 +257,12 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   @visibleForTesting
   Future<void> get projectSaveFuture => _saveQueue;
+
+  @visibleForTesting
+  Future<void> saveProjectNowForTesting() {
+    _autoSaveTimer?.cancel();
+    return _saveProject();
+  }
   final Set<String> _pendingProjectFiles = {};
   final Set<String> _inFlightProjectFiles = {};
   final Set<Future<void>> _inFlightProjectOperations = {};
