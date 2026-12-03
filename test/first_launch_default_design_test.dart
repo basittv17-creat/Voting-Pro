@@ -69,27 +69,32 @@ void main() {
     );
     expect(editor.letterOverlays[1].sideA, isFalse);
 
-    expect(editor.tagraStickerOverlays, hasLength(2));
+    expect(editor.tagraStickerOverlays, hasLength(1));
     expect(
       editor.tagraStickerOverlays[0].asset,
       'assets/tagra_muqabla_stickers/Tagra_Muqabla_01_Royal_Gold.png',
     );
-    expect(
-      editor.tagraStickerOverlays[1].asset,
-      'assets/tagra_muqabla_stickers/Tagra_Muqabla_06_Red_Brush.png',
-    );
+    expect(editor.tagraStickerOverlays[0].position.dx, greaterThan(140));
+    expect(editor.leftVotingSticker, 'vector:bear');
+    expect(editor.rightVotingSticker, 'vector:elephant');
 
     expect(find.byKey(const ValueKey('poster-vs')), findsOneWidget);
     expect(find.byType(PremiumVsRenderer), findsOneWidget);
     expect(find.byType(SideLabelArtwork), findsNWidgets(2));
-    expect(find.text('PLEASE ENTER YOUR NAME'), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('voting-sticker-A')), findsOneWidget);
+    expect(find.byKey(const ValueKey('voting-sticker-B')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tagra-sticker-0')), findsOneWidget);
+    expect(find.text('A SIDE NAME'), findsOneWidget);
+    expect(find.text('B SIDE NAME'), findsOneWidget);
 
     final prefs = await SharedPreferences.getInstance();
     final saved = jsonDecode(prefs.getString(_projectKey)!) as Map;
     expect(saved['selectedStylishFrame'], editor.selectedStylishFrame);
     expect(saved['vsStyle'], 'Royal Gold');
     expect(saved['letterOverlays'], hasLength(2));
-    expect(saved['tagraStickerOverlays'], hasLength(2));
+    expect(saved['tagraStickerOverlays'], hasLength(1));
+    expect(saved['leftVotingSticker'], 'vector:bear');
+    expect(saved['rightVotingSticker'], 'vector:elephant');
     expect(saved['photoBackgrounds'], {'a': 'Pearl', 'b': 'Black'});
 
     // A fresh Editor instance must restore every part of the first-launch design.
@@ -120,7 +125,9 @@ void main() {
       'assets/label_bars/b_side/B_Side_Style_2.png',
     );
     expect(restored.letterOverlays, hasLength(2));
-    expect(restored.tagraStickerOverlays, hasLength(2));
+    expect(restored.tagraStickerOverlays, hasLength(1));
+    expect(restored.leftVotingSticker, 'vector:bear');
+    expect(restored.rightVotingSticker, 'vector:elephant');
     expect(
       find.text('Some damaged project settings were reset. Your poster content was preserved.'),
       findsNothing,
@@ -130,7 +137,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('changing the A-side Tagra sticker keeps the B-side sticker',
+  testWidgets('changing the central Tagra logo preserves both side emblems',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(393, 820);
@@ -138,7 +145,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
 
     final editor = await _openFreshEditor(tester);
-    final bSticker = editor.tagraStickerOverlays[1].asset as String;
+    final originalPosition = editor.tagraStickerOverlays[0].position as Offset;
+    final originalScale = editor.tagraStickerOverlays[0].scale as double;
 
     editor.selectedTagraStickerIndex = 0;
     editor.addTagraStickerOverlay(
@@ -146,12 +154,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(editor.tagraStickerOverlays, hasLength(2));
+    expect(editor.tagraStickerOverlays, hasLength(1));
     expect(
       editor.tagraStickerOverlays[0].asset,
       'assets/tagra_muqabla_stickers/Tagra_Muqabla_02_Comic_Burst.png',
     );
-    expect(editor.tagraStickerOverlays[1].asset, bSticker);
+    expect(editor.tagraStickerOverlays[0].position, originalPosition);
+    expect(editor.tagraStickerOverlays[0].scale, originalScale);
+    expect(editor.leftVotingSticker, 'vector:bear');
+    expect(editor.rightVotingSticker, 'vector:elephant');
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

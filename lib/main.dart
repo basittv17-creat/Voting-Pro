@@ -552,9 +552,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         (viewportWidth - 38).clamp(220.0, 1200.0).toDouble();
     final canvasHeight = canvasWidth / (4 / 3);
     final scaleFactor = (canvasWidth / 320).clamp(0.75, 2.0).toDouble();
-    final namePlaceholder =
-        AppLanguage.isUrdu ? 'اپنا نام لکھیں' : 'PLEASE ENTER YOUR NAME';
-
     background = const Color(0xFF050505);
     frameColor = gold;
     frameWidth = 3;
@@ -563,8 +560,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     selectedStylishFrame = 'assets/stylish_frames/12_golden_border_frame.png';
     selectedASideLabel = 'assets/label_bars/a_side/A_Side_Style_1.png';
     selectedBSideLabel = 'assets/label_bars/b_side/B_Side_Style_2.png';
-    aSideLabelText = namePlaceholder;
-    bSideLabelText = namePlaceholder;
+    aSideLabelText = 'A SIDE NAME';
+    bSideLabelText = 'B SIDE NAME';
     _templateANameEdited = false;
     _templateBNameEdited = false;
 
@@ -573,6 +570,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     vsOffset = Offset(0, canvasHeight * 0.16);
     vsScale = 1.0;
     vsStartScale = 1.0;
+    leftVotingSticker = 'vector:bear';
+    rightVotingSticker = 'vector:elephant';
 
     _photoBackgrounds
       ..clear()
@@ -595,12 +594,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       ..clear()
       ..add(
         _TagraStickerOverlay(asset: tagraStickerAssets[0])
-          ..position = Offset(canvasWidth * 0.02, canvasHeight * 0.045)
-          ..scale = 0.28 * scaleFactor,
-      )
-      ..add(
-        _TagraStickerOverlay(asset: tagraStickerAssets[5])
-          ..position = Offset(canvasWidth * 0.84, canvasHeight * 0.045)
+          ..position = Offset(canvasWidth * 0.44, canvasHeight * 0.02)
           ..scale = 0.28 * scaleFactor,
       );
   }
@@ -5980,9 +5974,19 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     'Mint': [Color(0xFF167C72), Color(0xFF167C72)],
     'Sunset': [Color(0xFF742492), Color(0xFFF6A333)],
     'Ocean': [Color(0xFF062A69), Color(0xFF29B8C4)],
-    'Pearl': [Color(0xFFF7F8FA), Color(0xFFD9DFE8)],
-    'Black': [Color(0xFF151515), Color(0xFF000000)],
+    'Pearl': [Color(0xFF293445), Color(0xFF1B2534)],
+    'Black': [Color(0xFF202B3B), Color(0xFF151D2A)],
   };
+
+  double get _votingStickerSize {
+    final viewportWidth = MediaQuery.maybeOf(context)?.size.width ?? 360.0;
+    return (viewportWidth * 0.12).clamp(44.0, 86.0).toDouble();
+  }
+
+  double get _votingStickerInset {
+    final viewportWidth = MediaQuery.maybeOf(context)?.size.width ?? 360.0;
+    return (viewportWidth * 0.045).clamp(16.0, 32.0).toDouble();
+  }
 
   bool? get _photoToolsSide =>
       _mainRemoverSide == null && selectedReadyMadeTemplate == null && !showTextTools
@@ -6678,10 +6682,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           ),
           if (selectedReadyMadeTemplate == null && leftVotingSticker != null)
             Positioned(
-              left: 2,
-              top: 2,
-              width: 42,
-              height: 42,
+              left: _votingStickerInset,
+              top: _votingStickerInset,
+              width: _votingStickerSize,
+              height: _votingStickerSize,
               child: GestureDetector(
                 key: const ValueKey('voting-sticker-A'),
                 behavior: HitTestBehavior.opaque,
@@ -6691,10 +6695,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             ),
           if (selectedReadyMadeTemplate == null && rightVotingSticker != null)
             Positioned(
-              right: 2,
-              top: 2,
-              width: 42,
-              height: 42,
+              right: _votingStickerInset,
+              top: _votingStickerInset,
+              width: _votingStickerSize,
+              height: _votingStickerSize,
               child: GestureDetector(
                 key: const ValueKey('voting-sticker-B'),
                 behavior: HitTestBehavior.opaque,
@@ -6916,6 +6920,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               left: item.position.dx,
               top: item.position.dy,
               child: GestureDetector(
+                key: ValueKey('tagra-sticker-$index'),
                 behavior: HitTestBehavior.translucent,
                 onTap: () => setState(() {
                   _selectCanvasObject(tagraIndex: index);
