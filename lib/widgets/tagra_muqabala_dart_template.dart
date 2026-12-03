@@ -725,7 +725,7 @@ class _TagraMuqabalaPainter extends CustomPainter {
 
   void _paintVersusEmblem(Canvas canvas) {
     const center = Offset(724, 583);
-    const circle = Rect.fromCircle(center: center, radius: 151);
+    final circle = Rect.fromCircle(center: center, radius: 151);
     canvas.drawCircle(
       center,
       157,
