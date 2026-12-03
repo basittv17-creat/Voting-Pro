@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 
 import 'template_photo_viewport.dart';
 
+/// Visual palettes for the procedural Tagra Muqabala canvas.
+enum TagraMuqabalaStyle { blueFire, amethystInferno }
+
 /// A fully procedural Tagra Muqabala template.
 ///
 /// All decorative artwork is drawn with Flutter Canvas APIs. No PNG or other
@@ -19,6 +22,7 @@ class TagraMuqabalaDartTemplate extends StatefulWidget {
     required this.onPickPhoto,
     required this.onEditName,
     this.preview = false,
+    this.style = TagraMuqabalaStyle.blueFire,
     this.isExporting = false,
     this.initialScaleA = 1,
     this.initialScaleB = 1,
@@ -36,6 +40,7 @@ class TagraMuqabalaDartTemplate extends StatefulWidget {
   final ValueChanged<bool> onPickPhoto;
   final ValueChanged<bool> onEditName;
   final bool preview;
+  final TagraMuqabalaStyle style;
   final bool isExporting;
   final double initialScaleA;
   final double initialScaleB;
@@ -198,8 +203,11 @@ class _TagraMuqabalaDartTemplateState
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  const CustomPaint(
-                    painter: _TagraMuqabalaPainter(backgroundOnly: true),
+                  CustomPaint(
+                    painter: _TagraMuqabalaPainter(
+                      style: widget.style,
+                      backgroundOnly: true,
+                    ),
                   ),
                   Positioned(
                     left: 80,
@@ -215,9 +223,12 @@ class _TagraMuqabalaDartTemplateState
                     height: 760,
                     child: _photo(false),
                   ),
-                  const IgnorePointer(
+                  IgnorePointer(
                     child: CustomPaint(
-                      painter: _TagraMuqabalaPainter(foregroundOnly: true),
+                      painter: _TagraMuqabalaPainter(
+                        style: widget.style,
+                        foregroundOnly: true,
+                      ),
                     ),
                   ),
                   Positioned(
@@ -244,20 +255,33 @@ class _TagraMuqabalaDartTemplateState
 
 class _TagraMuqabalaPainter extends CustomPainter {
   const _TagraMuqabalaPainter({
+    this.style = TagraMuqabalaStyle.blueFire,
     this.backgroundOnly = false,
     this.foregroundOnly = false,
   });
 
+  final TagraMuqabalaStyle style;
   final bool backgroundOnly;
   final bool foregroundOnly;
 
   static const double _width = 1448;
   static const double _height = 1086;
-  static const Color _blue = Color(0xff00bfff);
-  static const Color _blueDeep = Color(0xff07518b);
-  static const Color _red = Color(0xffff4b16);
-  static const Color _redDeep = Color(0xff8f160e);
-  static const Color _gold = Color(0xffffcf55);
+
+  Color get _blue => style == TagraMuqabalaStyle.amethystInferno
+      ? const Color(0xffb66cff)
+      : const Color(0xff00bfff);
+  Color get _blueDeep => style == TagraMuqabalaStyle.amethystInferno
+      ? const Color(0xff51216f)
+      : const Color(0xff07518b);
+  Color get _red => style == TagraMuqabalaStyle.amethystInferno
+      ? const Color(0xffff713d)
+      : const Color(0xffff4b16);
+  Color get _redDeep => style == TagraMuqabalaStyle.amethystInferno
+      ? const Color(0xff8d2d1d)
+      : const Color(0xff8f160e);
+  Color get _gold => style == TagraMuqabalaStyle.amethystInferno
+      ? const Color(0xffffdfa0)
+      : const Color(0xffffcf55);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -268,6 +292,9 @@ class _TagraMuqabalaPainter extends CustomPainter {
     if (!foregroundOnly) {
       _paintArenaBackground(canvas, bounds);
       _paintPhotoPanelFills(canvas);
+      if (style == TagraMuqabalaStyle.amethystInferno) {
+        _paintAmethystInfernoMotif(canvas);
+      }
     }
     if (!backgroundOnly) {
       _paintPhotoFrames(canvas);
@@ -282,30 +309,61 @@ class _TagraMuqabalaPainter extends CustomPainter {
   }
 
   void _paintArenaBackground(Canvas canvas, Rect bounds) {
-    canvas.drawRect(
-      bounds,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [
+    final backgroundColors = style == TagraMuqabalaStyle.amethystInferno
+        ? const [
+            Color(0xff180d2b),
+            Color(0xff32134b),
+            Color(0xff11121d),
+            Color(0xff4a1b16),
+            Color(0xff1b090e),
+          ]
+        : const [
             Color(0xff03172b),
             Color(0xff06365a),
             Color(0xff101a29),
             Color(0xff42160f),
             Color(0xff170909),
-          ],
-          stops: [0, .27, .5, .75, 1],
+          ];
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: backgroundColors,
+          stops: const [0, .27, .5, .75, 1],
         ).createShader(bounds),
     );
 
+    final leftGlowColors = style == TagraMuqabalaStyle.amethystInferno
+        ? [
+            _blue.withOpacity(.60),
+            _blue.withOpacity(.22),
+            Colors.transparent,
+          ]
+        : const [
+            Color(0x9950dfff),
+            Color(0x44319bff),
+            Color(0x00001938),
+          ];
+    final rightGlowColors = style == TagraMuqabalaStyle.amethystInferno
+        ? [
+            _red.withOpacity(.60),
+            _red.withOpacity(.22),
+            Colors.transparent,
+          ]
+        : const [
+            Color(0x99ff6a26),
+            Color(0x44e92a12),
+            Color(0x000d0000),
+          ];
     final leftGlow = Paint()
-      ..shader = const RadialGradient(
-        colors: [Color(0x9950dfff), Color(0x44319bff), Color(0x00001938)],
+      ..shader = RadialGradient(
+        colors: leftGlowColors,
       ).createShader(const Rect.fromLTWH(-120, 120, 790, 880));
     final rightGlow = Paint()
-      ..shader = const RadialGradient(
-        colors: [Color(0x99ff6a26), Color(0x44e92a12), Color(0x000d0000)],
+      ..shader = RadialGradient(
+        colors: rightGlowColors,
       ).createShader(const Rect.fromLTWH(780, 100, 790, 900));
     canvas.drawRect(bounds, leftGlow);
     canvas.drawRect(bounds, rightGlow);
@@ -370,8 +428,64 @@ class _TagraMuqabalaPainter extends CustomPainter {
     );
 
     _paintStadiumLights(canvas, const Offset(112, 72), _blue);
-    _paintStadiumLights(canvas, const Offset(1336, 72), const Color(0xffffb24b));
+    _paintStadiumLights(
+      canvas,
+      const Offset(1336, 72),
+      style == TagraMuqabalaStyle.amethystInferno
+          ? _red
+          : const Color(0xffffb24b),
+    );
     _paintSparks(canvas);
+  }
+
+
+  void _paintAmethystInfernoMotif(Canvas canvas) {
+    const center = Offset(724, 584);
+    for (var i = 0; i < 24; i++) {
+      final angle = (math.pi * 2 * i) / 24;
+      final start = Offset(
+        center.dx + math.cos(angle) * 174,
+        center.dy + math.sin(angle) * 174,
+      );
+      final end = Offset(
+        center.dx + math.cos(angle) * 246,
+        center.dy + math.sin(angle) * 246,
+      );
+      final control = Offset(
+        center.dx + math.cos(angle + .035) * 216,
+        center.dy + math.sin(angle + .035) * 216,
+      );
+      final path = Path()
+        ..moveTo(start.dx, start.dy)
+        ..quadraticBezierTo(control.dx, control.dy, end.dx, end.dy);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = (i.isEven ? _blue : _red).withOpacity(.34)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = i % 3 == 0 ? 6 : 3
+          ..strokeCap = StrokeCap.round
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+      );
+    }
+
+    for (var i = 0; i < 13; i++) {
+      final x = 660.0 + i * 10.7;
+      final y = i.isEven ? 360.0 : 379.0;
+      final diamond = Path()
+        ..moveTo(x, y - 8)
+        ..lineTo(x + 6, y)
+        ..lineTo(x, y + 8)
+        ..lineTo(x - 6, y)
+        ..close();
+      canvas.drawPath(
+        diamond,
+        Paint()
+          ..color = _gold.withOpacity(.52)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    }
   }
 
   void _drawEnergyArc(
@@ -442,12 +556,16 @@ class _TagraMuqabalaPainter extends CustomPainter {
     _drawPanelFill(
       canvas,
       const Rect.fromLTWH(56, 142, 580, 802),
-      const Color(0xff13202d),
+      style == TagraMuqabalaStyle.amethystInferno
+          ? const Color(0xff241638)
+          : const Color(0xff13202d),
     );
     _drawPanelFill(
       canvas,
       const Rect.fromLTWH(812, 142, 580, 802),
-      const Color(0xff211a1b),
+      style == TagraMuqabalaStyle.amethystInferno
+          ? const Color(0xff351a1a)
+          : const Color(0xff211a1b),
     );
   }
 
@@ -829,13 +947,17 @@ class _TagraMuqabalaPainter extends CustomPainter {
     _drawNamePlate(
       canvas,
       const Rect.fromLTWH(43, 944, 630, 96),
-      const Color(0xff063f78),
+      style == TagraMuqabalaStyle.amethystInferno
+          ? const Color(0xff4b216f)
+          : const Color(0xff063f78),
       _blue,
     );
     _drawNamePlate(
       canvas,
       const Rect.fromLTWH(775, 944, 630, 96),
-      const Color(0xff790f0d),
+      style == TagraMuqabalaStyle.amethystInferno
+          ? const Color(0xff862b1b)
+          : const Color(0xff790f0d),
       _red,
     );
     final connector = Path()
@@ -1137,6 +1259,7 @@ class _TagraMuqabalaPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TagraMuqabalaPainter oldDelegate) =>
+      oldDelegate.style != style ||
       oldDelegate.backgroundOnly != backgroundOnly ||
       oldDelegate.foregroundOnly != foregroundOnly;
 }

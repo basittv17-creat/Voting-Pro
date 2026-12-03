@@ -127,6 +127,7 @@ void main() {
         'royal_a_vs_b_battle',
         'tagra_muqabla',
         'tagra_muqabla_blue_fire',
+        'tagra_amethyst_inferno',
         'neon_purple_showdown',
         'metallic_vs_battle',
         'dart_royal_emerald_battle',
