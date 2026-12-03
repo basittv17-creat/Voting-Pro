@@ -6690,7 +6690,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             setState(_clearCanvasSelection);
           }
         },
-        child: Screenshot(key: _posterCaptureKey, controller: shot, child: AspectRatio(aspectRatio: canvasRatio, child: Container(
+        child: Stack(children: [
+          Screenshot(key: _posterCaptureKey, controller: shot, child: AspectRatio(aspectRatio: canvasRatio, child: Container(
         padding: selectedReadyMadeTemplate == null ? const EdgeInsets.all(7) : EdgeInsets.zero,
         decoration: selectedReadyMadeTemplate == null
             ? BoxDecoration(color: background, border: Border.all(color: frameColor, width: frameWidth))
@@ -7639,12 +7640,14 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             ),
           if (selectedReadyMadeTemplate != null)
             Positioned.fill(child: _buildReadyMadeTemplateArtwork()),
-          if (_showPosterGuides && !isExportingPoster)
+        ]),
+      ))),
+          if (_showPosterGuides)
             Positioned.fill(
               child: PosterGuides(story: canvasRatio == 9 / 16),
             ),
         ]),
-      )))),
+      ),
       if (!isExportingPoster && _hasSelectedAStyle)
         _buildAStyleControlPanel(),
       if (!isExportingPoster && _hasSelectedBStyle)

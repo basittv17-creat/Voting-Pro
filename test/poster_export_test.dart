@@ -61,7 +61,13 @@ void main() {
 
   testWidgets('Story PNG has social dimensions and leaves out layout guides',
       (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'voting_pro_project_v1': jsonEncode({
+        'overlays': ['Vote'],
+        'textOverlayIds': [0],
+        'showVs': false,
+      }),
+    });
     tester.view.physicalSize = const Size(393, 820);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -94,6 +100,10 @@ void main() {
     await tester.pumpAndSettle();
     final guides = find.byType(PosterGuides);
     expect(tester.widget<PosterGuides>(guides).story, isTrue);
+    expect(
+      find.descendant(of: find.byType(Screenshot), matching: guides),
+      findsNothing,
+    );
     expect(await _capturePoster(tester), orderedEquals(plain));
     expect(guides, findsOneWidget);
     expect(tester.takeException(), isNull);
