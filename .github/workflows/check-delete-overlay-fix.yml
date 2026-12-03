@@ -22,9 +22,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
+          flutter-version: 3.50.1
           cache: true
 
       - name: Bundle offline segmentation model
@@ -355,10 +356,13 @@ jobs:
           PY
 
       - name: Generate Android and Web platform folders
-        run: flutter create . --platforms=android,web --project-name votingpro --org com.awasigogera
+        run: |
+          cp pubspec.lock "$RUNNER_TEMP/pubspec.lock"
+          flutter create . --platforms=android,web --project-name votingpro --org com.awasigogera --no-pub
+          cp "$RUNNER_TEMP/pubspec.lock" pubspec.lock
 
       - name: Get dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Verify VS styles and poster behavior
         run: flutter test test/vs_styles_test.dart test/premium_vs_golden_test.dart

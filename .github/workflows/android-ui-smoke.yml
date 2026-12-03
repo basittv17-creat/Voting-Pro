@@ -36,13 +36,16 @@ jobs:
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
+          flutter-version: 3.50.1
           cache: true
 
       - name: Prepare app
         run: |
-          flutter create . --platforms=android --project-name votingpro --org com.awasigogera --no-pub
+          cp pubspec.lock "$RUNNER_TEMP/pubspec.lock"
+          flutter create . --platforms=android,web --project-name votingpro --org com.awasigogera --no-pub
+          cp "$RUNNER_TEMP/pubspec.lock" pubspec.lock
           bash scripts/fetch_bg_remover_model.sh
-          flutter pub get
+          flutter pub get --enforce-lockfile
 
       - name: Prepare Android emulator
         run: |
@@ -250,7 +253,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/voting-pro-ui-screenshots"
           cp build/android-screenshots/*.png "$RUNNER_TEMP/voting-pro-ui-screenshots/"
           flutter clean
-          flutter pub get
+          flutter pub get --enforce-lockfile
           sed -i 's/android:label="[^"]*"/android:label="Voting Pro"/' android/app/src/main/AndroidManifest.xml
           grep -Fq 'android:label="Voting Pro"' android/app/src/main/AndroidManifest.xml
           dart run flutter_launcher_icons
