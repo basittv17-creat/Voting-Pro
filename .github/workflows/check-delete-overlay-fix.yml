@@ -356,7 +356,10 @@ jobs:
           PY
 
       - name: Generate Android and Web platform folders
-        run: flutter create . --platforms=android,web --project-name votingpro --org com.awasigogera
+        run: |
+          cp pubspec.lock "$RUNNER_TEMP/pubspec.lock"
+          flutter create . --platforms=android,web --project-name votingpro --org com.awasigogera --no-pub
+          cp "$RUNNER_TEMP/pubspec.lock" pubspec.lock
 
       - name: Get dependencies
         run: flutter pub get --enforce-lockfile
