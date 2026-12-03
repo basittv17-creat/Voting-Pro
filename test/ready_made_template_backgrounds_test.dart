@@ -126,6 +126,7 @@ void main() {
       const templates = [
         'royal_a_vs_b_battle',
         'tagra_muqabla',
+        'tagra_muqabla_blue_fire',
         'neon_purple_showdown',
         'metallic_vs_battle',
         'dart_royal_emerald_battle',

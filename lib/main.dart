@@ -25,6 +25,7 @@ import 'package:screenshot/screenshot.dart';
 import 'widgets/neon_purple_vs_template.dart';
 import 'widgets/metallic_vs_battle_template.dart';
 import 'widgets/dart_versus_battle_template.dart';
+import 'widgets/tagra_muqabala_dart_template.dart';
 import 'widgets/tagra_arena.dart';
 import 'widgets/template_photo_viewport.dart';
 import 'widgets/advanced_text_overlay.dart';
@@ -312,6 +313,16 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       name: 'Tagra Muqabla',
       base: Color(0xFF08152B),
       accent: Color(0xFFFF4F9A),
+      frame: '',
+      aLabel: '',
+      bLabel: '',
+      vs: '',
+    ),
+    (
+      key: 'tagra_muqabla_blue_fire',
+      name: 'Tagra Muqabala — Blue vs Fire',
+      base: Color(0xFF071A2A),
+      accent: Color(0xFFFF6A28),
       frame: '',
       aLabel: '',
       bLabel: '',
@@ -2255,6 +2266,37 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     if (selectedReadyMadeTemplate == 'royal_a_vs_b_battle') {
       return _buildRoyalBattleArtwork(preview: preview);
     }
+    if (selectedReadyMadeTemplate == 'tagra_muqabla_blue_fire') {
+      return TagraMuqabalaDartTemplate(
+        photoA: a,
+        photoB: b,
+        nameA: aSideLabelText,
+        nameB: bSideLabelText,
+        preview: preview,
+        isExporting: isExportingPoster,
+        initialScaleA: _templatePhotoScales[true] ?? 1.0,
+        initialScaleB: _templatePhotoScales[false] ?? 1.0,
+        initialOffsetA: _templatePhotoOffsets[true] ?? Offset.zero,
+        initialOffsetB: _templatePhotoOffsets[false] ?? Offset.zero,
+        photoBackgroundBuilder: (sideA) => _templatePhotoBackground(
+          sideA,
+          fallback: const ColoredBox(color: Color(0xff171c27)),
+        ),
+        onPickPhoto: (sideA) {
+          _selectCanvasObject(templatePhotoSideA: sideA);
+          pick(sideA);
+        },
+        onEditName: (sideA) => editSideLabelText(sideA),
+        onPhotoSelected: (sideA) =>
+            _selectCanvasObject(templatePhotoSideA: sideA),
+        onPhotoTransform: (sideA, scale, offset) {
+          setState(() {
+            _templatePhotoScales[sideA] = scale;
+            _templatePhotoOffsets[sideA] = offset;
+          });
+        },
+      );
+    }
     if (selectedReadyMadeTemplate == 'dart_royal_emerald_battle') {
       return DartVersusBattleTemplate(
         photoA: a,
@@ -2740,6 +2782,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
       if (templateKey == 'royal_a_vs_b_battle' ||
           templateKey == 'tagra_muqabla' ||
+          templateKey == 'tagra_muqabla_blue_fire' ||
           templateKey == 'neon_purple_showdown' ||
           templateKey == 'metallic_vs_battle' ||
           templateKey == 'dart_royal_emerald_battle' || arena != null) {
@@ -2753,8 +2796,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (arena == null) {
           final neon = templateKey == 'neon_purple_showdown';
           final dartBattle = templateKey == 'dart_royal_emerald_battle';
-          aSideLabelText = dartBattle ? 'ٹیم اے' : (neon ? 'رائے اویس' : 'اسد');
-          bSideLabelText = dartBattle ? 'ٹیم بی' : (neon ? 'شہزاد بھٹی برانڈ' : 'رقیہ');
+          final dartTagra = templateKey == 'tagra_muqabla_blue_fire';
+          aSideLabelText = dartBattle
+              ? 'ٹیم اے'
+              : (dartTagra ? 'A SIDE NAME' : (neon ? 'رائے اویس' : 'اسد'));
+          bSideLabelText = dartBattle
+              ? 'ٹیم بی'
+              : (dartTagra ? 'B SIDE NAME' : (neon ? 'شہزاد بھٹی برانڈ' : 'رقیہ'));
         } else {
           if (!keepA) aSideLabelText = '';
           if (!keepB) bSideLabelText = '';
@@ -2803,6 +2851,17 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     if (template.key == 'dart_royal_emerald_battle') {
       return const DartVersusBattleTemplate(
         nameA: '', nameB: '', preview: true, isExporting: true,
+        onPickPhoto: _ignoreTemplatePhotoPick,
+        onEditName: _ignoreTemplatePhotoPick,
+      );
+    }
+
+    if (template.key == 'tagra_muqabla_blue_fire') {
+      return const TagraMuqabalaDartTemplate(
+        nameA: '',
+        nameB: '',
+        preview: true,
+        isExporting: true,
         onPickPhoto: _ignoreTemplatePhotoPick,
         onEditName: _ignoreTemplatePhotoPick,
       );
