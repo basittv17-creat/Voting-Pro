@@ -42,4 +42,29 @@ void main() {
       expect(tester.takeException(), isNull, reason: id);
     }
   });
+
+  testWidgets('painted details near a sticker edge receive taps',
+      (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: SizedBox(
+            width: 260,
+            height: 241,
+            child: GestureDetector(
+              onTap: () => taps++,
+              child: TagraStickerArtwork(TagraStickerArtwork.ids[2]),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final origin = tester.getTopLeft(find.byType(TagraStickerArtwork));
+    // A painted detail on the left edge of Green Crown.
+    await tester.tapAt(origin + const Offset(16.5, 123.5));
+    expect(taps, 1);
+  });
 }

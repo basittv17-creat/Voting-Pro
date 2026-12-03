@@ -18,7 +18,6 @@ import 'tagra_sticker_paths/sticker_12.dart';
 typedef _StickerPaths = ({
   double width,
   double height,
-  String hitOutline,
   List<(int, String)> layers,
 });
 
@@ -84,21 +83,26 @@ Path _readPath(String commands) {
 
 class _StickerDrawing {
   _StickerDrawing(_StickerPaths paths)
-      : size = Size(paths.width, paths.height),
-        hitOutline = _readPath(paths.hitOutline) {
+      : size = Size(paths.width, paths.height) {
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder, Offset.zero & size)
       ..clipRect(Offset.zero & size);
     final paint = Paint();
-    for (final (color, path) in paths.layers) {
-      canvas.drawPath(_readPath(path), paint..color = Color(color));
+    for (final (color, commands) in paths.layers) {
+      final path = _readPath(commands);
+      canvas.drawPath(path, paint..color = Color(color));
+      _paintedPaths.add((bounds: path.getBounds(), path: path));
     }
     picture = recorder.endRecording();
   }
 
   final Size size;
-  final Path hitOutline;
+  final _paintedPaths = <({Rect bounds, Path path})>[];
   late final Picture picture;
+
+  bool contains(Offset point) => _paintedPaths.any(
+        (layer) => layer.bounds.contains(point) && layer.path.contains(point),
+      );
 }
 
 class _TagraStickerPainter extends CustomPainter {
@@ -127,7 +131,7 @@ class _TagraStickerPainter extends CustomPainter {
   bool hitTest(Offset position) {
     if (!_artworkBounds.contains(position)) return false;
     final scale = drawing.size.width / _artworkBounds.width;
-    return drawing.hitOutline.contains(
+    return drawing.contains(
       (position - _artworkBounds.topLeft) * scale,
     );
   }
