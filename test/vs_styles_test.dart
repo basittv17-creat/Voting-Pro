@@ -174,14 +174,13 @@ void main() {
     final style = VsStyleDefinition.styles.firstWhere((s) => s.name == 'Fire');
     await _chooseStyle(tester, style);
     expect(tester.getRect(_posterVs), transformed);
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
     await tester.runAsync(() async {
       final editor = tester.state(find.byType(Editor)) as dynamic;
-      await (editor.projectSaveFuture as Future<void>).timeout(
+      await (editor.saveProjectNowForTesting() as Future<void>).timeout(
         const Duration(seconds: 5),
       );
     });
+    await tester.pumpAndSettle();
 
     final prefs = await SharedPreferences.getInstance();
     final saved = jsonDecode(prefs.getString(_projectKey)!) as Map;
