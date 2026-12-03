@@ -42,6 +42,21 @@ Future<void> _chooseStyle(WidgetTester tester, VsStyleDefinition style) async {
   expect(posterRenderer.width, previewRenderer.width);
 }
 
+Future<dynamic> _openFreshEditor(WidgetTester tester) async {
+  await tester.runAsync(() async {
+    await tester.pumpWidget(const MaterialApp(home: Editor()));
+    final editor = tester.state(find.byType(Editor)) as dynamic;
+    await (editor.projectRestoreFuture as Future<void>).timeout(
+      const Duration(seconds: 5),
+    );
+    await (editor.projectSaveFuture as Future<void>).timeout(
+      const Duration(seconds: 5),
+    );
+  });
+  await tester.pumpAndSettle();
+  return tester.state(find.byType(Editor)) as dynamic;
+}
+
 void main() {
   setUp(() {
     AppLanguage.current = 'en';
@@ -136,8 +151,7 @@ void main() {
     tester.view.physicalSize = const Size(393, 820);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    await tester.pumpWidget(const MaterialApp(home: Editor()));
-    await tester.pumpAndSettle();
+    await _openFreshEditor(tester);
     final initial = tester.getRect(_posterVs);
     await tester.drag(_posterVs, const Offset(42, 0));
     await tester.pumpAndSettle();
@@ -162,6 +176,12 @@ void main() {
     expect(tester.getRect(_posterVs), transformed);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      final editor = tester.state(find.byType(Editor)) as dynamic;
+      await (editor.projectSaveFuture as Future<void>).timeout(
+        const Duration(seconds: 5),
+      );
+    });
 
     final prefs = await SharedPreferences.getInstance();
     final saved = jsonDecode(prefs.getString(_projectKey)!) as Map;
@@ -169,8 +189,7 @@ void main() {
     expect(saved['vsScale'], closeTo(transformed.width / initial.width, 0.001));
 
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(const MaterialApp(home: Editor()));
-    await tester.pumpAndSettle();
+    await _openFreshEditor(tester);
     expect(tester.getRect(_posterVs), transformed);
     expect(tester.widget<PremiumVsRenderer>(_posterVs).style, same(style));
 
