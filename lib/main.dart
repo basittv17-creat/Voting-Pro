@@ -546,6 +546,65 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     projectRestoreFuture = _restoreProject();
   }
 
+  void _applyFirstLaunchDefaultDesign() {
+    final viewportWidth = MediaQuery.maybeOf(context)?.size.width ?? 360.0;
+    final canvasWidth =
+        (viewportWidth - 38).clamp(220.0, 1200.0).toDouble();
+    final canvasHeight = canvasWidth / (4 / 3);
+    final scaleFactor = (canvasWidth / 320).clamp(0.75, 2.0).toDouble();
+    final namePlaceholder =
+        AppLanguage.isUrdu ? 'اپنا نام لکھیں' : 'PLEASE ENTER YOUR NAME';
+
+    background = const Color(0xFF050505);
+    frameColor = gold;
+    frameWidth = 3;
+    canvasRatio = 4 / 3;
+    selectedReadyMadeTemplate = null;
+    selectedStylishFrame = 'assets/stylish_frames/12_golden_border_frame.png';
+    selectedASideLabel = 'assets/label_bars/a_side/A_Side_Style_1.png';
+    selectedBSideLabel = 'assets/label_bars/b_side/B_Side_Style_2.png';
+    aSideLabelText = namePlaceholder;
+    bSideLabelText = namePlaceholder;
+    _templateANameEdited = false;
+    _templateBNameEdited = false;
+
+    vsStyle = 'Royal Gold';
+    showVs = true;
+    vsOffset = Offset(0, canvasHeight * 0.16);
+    vsScale = 1.0;
+    vsStartScale = 1.0;
+
+    _photoBackgrounds
+      ..clear()
+      ..addAll({true: 'Pearl', false: 'Black'});
+
+    letterOverlays
+      ..clear()
+      ..add(
+        _LetterStyleOverlay(asset: aStyleAssets.first, sideA: true)
+          ..position = Offset(canvasWidth * 0.07, canvasHeight * 0.54)
+          ..scale = 0.5 * scaleFactor,
+      )
+      ..add(
+        _LetterStyleOverlay(asset: bStyleAssets.first, sideA: false)
+          ..position = Offset(canvasWidth * 0.77, canvasHeight * 0.54)
+          ..scale = 0.5 * scaleFactor,
+      );
+
+    tagraStickerOverlays
+      ..clear()
+      ..add(
+        _TagraStickerOverlay(asset: tagraStickerAssets[0])
+          ..position = Offset(canvasWidth * 0.02, canvasHeight * 0.045)
+          ..scale = 0.28 * scaleFactor,
+      )
+      ..add(
+        _TagraStickerOverlay(asset: tagraStickerAssets[5])
+          ..position = Offset(canvasWidth * 0.84, canvasHeight * 0.045)
+          ..scale = 0.28 * scaleFactor,
+      );
+  }
+
   @override
   void setState(VoidCallback fn) {
     super.setState(fn);
@@ -1080,7 +1139,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       final backupRaw = prefs.getString(_projectBackupSaveKey);
       final backupData = _decodeProjectSnapshot(backupRaw);
       if ((primaryRaw == null || primaryRaw.isEmpty) &&
-          backupData == null) return;
+          backupData == null) {
+        _applyFirstLaunchDefaultDesign();
+        _projectChangedDuringRestore = true;
+        return;
+      }
 
       var raw = primaryRaw;
       var decoded = _decodeProjectSnapshot(primaryRaw);
@@ -4947,30 +5010,25 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   void addTagraStickerOverlay(String asset) {
     setState(() {
-      // The Tagra gallery is a design chooser, not an "add another layer" action.
-      // Replace the existing sticker, preserving its position and size, and clean
-      // up duplicates left by older versions of the app.
+      // Replace only the active sticker so the opposite side's sticker remains.
       final selectedIndex = selectedTagraStickerIndex;
-      _TagraStickerOverlay? previous;
+      final replacement = _TagraStickerOverlay(asset: asset);
+
       if (selectedIndex != null &&
           selectedIndex >= 0 &&
           selectedIndex < tagraStickerOverlays.length) {
-        previous = tagraStickerOverlays[selectedIndex];
-      } else if (tagraStickerOverlays.isNotEmpty) {
-        previous = tagraStickerOverlays.last;
+        final previous = tagraStickerOverlays[selectedIndex];
+        replacement
+          ..position = previous.position
+          ..scale = previous.scale;
+        tagraStickerOverlays[selectedIndex] = replacement;
+        _clearCanvasSelection();
+        _selectCanvasObject(tagraIndex: selectedIndex);
+      } else {
+        tagraStickerOverlays.add(replacement);
+        _clearCanvasSelection();
+        _selectCanvasObject(tagraIndex: tagraStickerOverlays.length - 1);
       }
-
-      final replacement = _TagraStickerOverlay(asset: asset);
-      if (previous != null) {
-        replacement.position = previous.position;
-        replacement.scale = previous.scale;
-      }
-
-      tagraStickerOverlays
-        ..clear()
-        ..add(replacement);
-      _clearCanvasSelection();
-      _selectCanvasObject(tagraIndex: 0);
     });
   }
 
@@ -5922,6 +5980,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     'Mint': [Color(0xFF167C72), Color(0xFF167C72)],
     'Sunset': [Color(0xFF742492), Color(0xFFF6A333)],
     'Ocean': [Color(0xFF062A69), Color(0xFF29B8C4)],
+    'Pearl': [Color(0xFFF7F8FA), Color(0xFFD9DFE8)],
+    'Black': [Color(0xFF151515), Color(0xFF000000)],
   };
 
   bool? get _photoToolsSide =>
