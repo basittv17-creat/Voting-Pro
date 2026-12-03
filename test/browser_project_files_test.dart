@@ -29,4 +29,25 @@ void main() {
     await restoreBrowserFiles([path]);
     expect(await projectFile(path).exists(), isFalse);
   });
+
+  test('Browser custom font pruning retains current and undo/redo references',
+      () async {
+    final directory = await projectDirectory();
+    final current = '${directory.path}/custom_font_1001.ttf';
+    final undo = '${directory.path}/custom_font_1002.otf';
+    final obsolete = '${directory.path}/custom_font_1003.ttf';
+
+    for (final path in [current, undo, obsolete]) {
+      await projectFile(path).writeAsBytes([1, 2, 3, 4]);
+    }
+    await persistBrowserFiles({current, undo, obsolete});
+
+    await pruneBrowserCustomFonts({current, undo});
+
+    expect(await projectFile(current).exists(), isTrue);
+    expect(await projectFile(undo).exists(), isTrue);
+    expect(await projectFile(obsolete).exists(), isFalse);
+    await restoreBrowserFiles([obsolete]);
+    expect(await projectFile(obsolete).exists(), isFalse);
+  });
 }
