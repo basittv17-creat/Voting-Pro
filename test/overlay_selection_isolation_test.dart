@@ -29,6 +29,11 @@ void main() {
     expect(state.selectedLetterOverlayIndex, 1);
     expect(state.selectedTagraStickerIndex, isNull);
 
+    // The first-launch logo is already on the canvas. Open its gallery so
+    // choosing another Tagra design replaces that logo instead of adding a layer.
+    state.openTagraStickerGallery();
+    await tester.pump();
+    expect(state.selectedTagraStickerIndex, 0);
     state.addTagraStickerOverlay(
       'assets/tagra_muqabla_stickers/Tagra_Muqabla_01_Royal_Gold.png',
     );

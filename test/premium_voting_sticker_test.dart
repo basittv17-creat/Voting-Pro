@@ -57,7 +57,7 @@ void main() {
     await tester.tap(lion);
     await tester.pumpAndSettle();
     expect(state.leftVotingSticker, 'vector:lion');
-    expect(state.rightVotingSticker, isNull);
+    expect(state.rightVotingSticker, 'vector:elephant');
 
     await tester.tap(find.byKey(const ValueKey('voting-sticker-side-B')));
     await tester.pumpAndSettle();
