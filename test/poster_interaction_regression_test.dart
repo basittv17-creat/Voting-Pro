@@ -8,6 +8,7 @@ import 'package:voting_pro/main.dart';
 import 'package:voting_pro/widgets/dart_versus_battle_template.dart';
 import 'package:voting_pro/widgets/metallic_vs_battle_template.dart';
 import 'package:voting_pro/widgets/tagra_arena.dart';
+import 'package:voting_pro/widgets/tagra_sticker_artwork.dart';
 
 void main() {
   testWidgets('Ready-made portrait slots fit the complete source image', (
@@ -42,7 +43,7 @@ void main() {
     }
   });
 
-  testWidgets('Visible enlarged Tagra edge wins over the B letter underneath',
+  testWidgets('An enlarged Tagra sticker only intercepts taps on its artwork',
       (tester) async {
     SharedPreferences.setMockInitialValues({
       'voting_pro_project_v1': jsonEncode({
@@ -71,13 +72,18 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const MaterialApp(home: Editor()));
     await tester.pumpAndSettle();
-    final sticker = find.byWidgetPredicate((widget) =>
-        widget is Image && widget.width == 140 && widget.image is AssetImage);
+    final sticker = find.byType(TagraStickerArtwork);
     final origin = tester.getTopLeft(sticker);
     await tester.tapAt(origin + const Offset(185, 65));
     await tester.pumpAndSettle();
     final editor = tester.state(find.byType(Editor)) as dynamic;
     expect(editor.selectedTagraStickerIndex, 0);
     expect(editor.selectedLetterOverlayIndex, isNull);
+
+    // This point is inside the selected sticker's bounds but outside its art.
+    await tester.tapAt(origin + const Offset(211, 38));
+    await tester.pumpAndSettle();
+    expect(editor.selectedTagraStickerIndex, isNull);
+    expect(editor.selectedLetterOverlayIndex, 0);
   });
 }

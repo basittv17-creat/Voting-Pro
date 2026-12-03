@@ -11,6 +11,7 @@ import 'widgets/photo_background_settings.dart';
 import 'widgets/photo_scene.dart';
 import 'widgets/procedural_frame_preview.dart';
 import 'widgets/side_label_artwork.dart';
+import 'widgets/tagra_sticker_artwork.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:file_picker/file_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -418,20 +419,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   double tagraGestureStartScale = 1.0;
   double tagraResizeStartY = 0.0;
 
-  static const List<String> tagraStickerAssets = [
-    "assets/tagra_muqabla_stickers/Tagra_Muqabla_01_Royal_Gold.png",
-    "assets/tagra_muqabla_stickers/Tagra_Muqabla_02_Comic_Burst.png",
-    "assets/tagra_muqabla_stickers/Tagra_Muqabla_03_Green_Crown.png",
-    "assets/tagra_muqabla_stickers/Tagra_Muqabla_04_Fire.png",
-    "assets/tagra_muqabla_stickers/Tagra_Muqabla_05_Blue_Megaphone.png",
-    "assets/tagra_muqabla_stickers/Tagra_Muqabla_06_Red_Brush.png",
-    "assets/tagra_muqabla_stickers/Tagra_Muqabla_07_Gold_Trophy.png",
-    "assets/tagra_muqabla_stickers/Tagra_Muqabla_08_Pakistan_Flag.png",
-    "assets/tagra_muqabla_stickers/Tagra_Muqabla_09_Purple_Neon.png",
-    "assets/tagra_muqabla_stickers/Tagra_Muqabla_10_Ice_Blue.png",
-    "assets/tagra_muqabla_stickers/Tagra_Muqabla_11_Royal_Ribbon.png",
-    "assets/tagra_muqabla_stickers/Tagra_Muqabla_12_Pink_Neon.png",
-  ];
+  static final tagraStickerAssets = TagraStickerArtwork.ids;
 
   final List<_LetterStyleOverlay> letterOverlays = [];
   int? selectedLetterOverlayIndex;
@@ -1733,6 +1721,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     required bool Function(String) isSelected,
     required ValueChanged<String> onSelect,
     double itemHeight = 72,
+    Widget Function(String)? artworkBuilder,
   }) {
     return GridView.builder(
       primary: false,
@@ -1760,9 +1749,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Expanded(
-                  child: SideLabelArtwork.supports(asset)
-                      ? SideLabelArtwork(asset)
-                      : FrameArtwork(asset, fit: BoxFit.contain, thumbnail: true),
+                  child: artworkBuilder?.call(asset) ??
+                      (SideLabelArtwork.supports(asset)
+                          ? SideLabelArtwork(asset)
+                          : FrameArtwork(asset,
+                              fit: BoxFit.contain, thumbnail: true)),
                 ),
                 if (name.isNotEmpty)
                   Text(
@@ -3246,6 +3237,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             isSelected: (asset) =>
                 tagraStickerOverlays.any((item) => item.asset == asset),
             onSelect: addTagraStickerOverlay,
+            artworkBuilder: TagraStickerArtwork.new,
           )
         ),
       _EditorOptions.textPreset => (
@@ -6928,7 +6920,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               top: item.position.dy,
               child: GestureDetector(
                 key: ValueKey('tagra-sticker-$index'),
-                behavior: HitTestBehavior.translucent,
+                behavior: HitTestBehavior.deferToChild,
                 onTap: () => setState(() {
                   _selectCanvasObject(tagraIndex: index);
                 }),
@@ -6958,31 +6950,21 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      Container(
-                        width: 140,
-                        height: 140,
-                        decoration: selected
-                            ? BoxDecoration(
-                                border: Border.all(
-                                  color: gold,
-                                  width: 2,
-                                ),
+                      SizedBox.square(
+                        dimension: 140,
+                        child: TagraStickerArtwork(item.asset),
+                      ),
+                      if (selected)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                border: Border.all(color: gold, width: 2),
                                 borderRadius: BorderRadius.circular(8),
-                              )
-                            : null,
-                        child: Image.asset(
-                          item.asset,
-                          width: 140,
-                          height: 140,
-                          fit: BoxFit.contain,
-                          errorBuilder: (context, error, stackTrace) =>
-                              const Icon(
-                            Icons.broken_image,
-                            color: Colors.red,
-                            size: 40,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
                       if (selected)
                         Positioned(
                           right: 0,
