@@ -41,7 +41,9 @@ jobs:
 
       - name: Prepare app
         run: |
+          cp pubspec.lock "$RUNNER_TEMP/pubspec.lock"
           flutter create . --platforms=android,web --project-name votingpro --org com.awasigogera --no-pub
+          cp "$RUNNER_TEMP/pubspec.lock" pubspec.lock
           bash scripts/fetch_bg_remover_model.sh
           flutter pub get --enforce-lockfile
 
