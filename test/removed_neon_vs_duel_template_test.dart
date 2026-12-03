@@ -81,7 +81,7 @@ void main() {
         'Neon Battle': false,
         'Red & Gold': false,
         'Blue & Gold': false,
-        'Tagra Muqabla — Blue vs Fire': true,
+        'Tagra Muqabala — Blue vs Fire': true,
         'Tagra Muqabla — Royal Thunder': true,
         'Tagra Muqabla — Emerald Fire': true,
       };
