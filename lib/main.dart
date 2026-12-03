@@ -567,7 +567,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
     vsStyle = 'Royal Gold';
     showVs = true;
-    vsOffset = Offset(0, canvasHeight * 0.16);
+    vsOffset = _defaultVsOffset;
     vsScale = 1.0;
     vsStartScale = 1.0;
     leftVotingSticker = 'vector:bear';
@@ -5978,6 +5978,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     'Black': [Color(0xFF202B3B), Color(0xFF151D2A)],
   };
 
+  Offset get _defaultVsOffset {
+    final viewportWidth = MediaQuery.maybeOf(context)?.size.width ?? 360.0;
+    final canvasWidth =
+        (viewportWidth - 38).clamp(220.0, 1200.0).toDouble();
+    return Offset(0, canvasWidth / (4 / 3) * 0.16);
+  }
+
   double get _votingStickerSize {
     final viewportWidth = MediaQuery.maybeOf(context)?.size.width ?? 360.0;
     return (viewportWidth * 0.12).clamp(44.0, 86.0).toDouble();
@@ -6755,7 +6762,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                               behavior: HitTestBehavior.opaque,
                               onTap: () => setState(() {
                                 showVs = false;
-                                vsOffset = Offset.zero;
+                                vsOffset = _defaultVsOffset;
                                 vsScale = 1.0;
                                 vsStartScale = 1.0;
                                 _selectCanvasObject();
