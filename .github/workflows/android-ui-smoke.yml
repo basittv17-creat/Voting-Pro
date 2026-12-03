@@ -41,7 +41,7 @@ jobs:
 
       - name: Prepare app
         run: |
-          flutter create . --platforms=android --project-name votingpro --org com.awasigogera --no-pub
+          flutter create . --platforms=android,web --project-name votingpro --org com.awasigogera --no-pub
           bash scripts/fetch_bg_remover_model.sh
           flutter pub get --enforce-lockfile
 
