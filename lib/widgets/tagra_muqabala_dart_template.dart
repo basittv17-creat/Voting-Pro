@@ -215,8 +215,10 @@ class _TagraMuqabalaDartTemplateState
                     height: 760,
                     child: _photo(false),
                   ),
-                  const CustomPaint(
-                    painter: _TagraMuqabalaPainter(foregroundOnly: true),
+                  const IgnorePointer(
+                    child: CustomPaint(
+                      painter: _TagraMuqabalaPainter(foregroundOnly: true),
+                    ),
                   ),
                   Positioned(
                     left: 54,

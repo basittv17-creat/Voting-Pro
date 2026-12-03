@@ -15,6 +15,7 @@ void main() {
     expect(editor, isNot(contains('Neon_VS_Duel_Template.png')));
     expect(editor, contains("key: 'royal_a_vs_b_battle'"));
     expect(editor, contains("key: 'tagra_muqabla'"));
+    expect(editor, contains("key: 'tagra_muqabla_blue_fire'"));
     expect(editor, contains("key: 'neon_purple_showdown'"));
     expect(editor, contains("key: 'metallic_vs_battle'"));
 
@@ -63,7 +64,7 @@ void main() {
   });
 
   testWidgets(
-    'All twelve available templates can be selected from the gallery',
+    'All thirteen available templates can be selected from the gallery',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(const MaterialApp(home: Editor()));
@@ -80,6 +81,7 @@ void main() {
         'Neon Battle': false,
         'Red & Gold': false,
         'Blue & Gold': false,
+        'Tagra Muqabla — Blue vs Fire': true,
         'Tagra Muqabla — Royal Thunder': true,
         'Tagra Muqabla — Emerald Fire': true,
       };
@@ -95,7 +97,7 @@ void main() {
         final list = find.byType(GridView);
         expect(
           tester.widget<GridView>(list).childrenDelegate.estimatedChildCount,
-          12,
+          13,
         );
         final item = find.descendant(of: list, matching: find.text(entry.key));
         final scrollable = find.descendant(
