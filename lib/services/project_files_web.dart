@@ -56,6 +56,40 @@ Future<void> removeBrowserFiles(Set<String> obsolete) async {
   _persisted.removeAll(obsolete);
 }
 
+/// Removes persisted imported fonts only when no current, backup, undo, or
+/// redo snapshot references them. Callers must supply the complete retained
+/// set so browser storage is never pruned from a partial view of editor state.
+Future<void> pruneBrowserCustomFonts(Set<String> retainedPaths) async {
+  final db = await _database();
+  final keys = await _store.findKeys(db);
+  final obsolete = keys
+      .where((path) =>
+          RegExp(r'(?:^|/)custom_font_[0-9]+\\.(?:ttf|otf)
+void downloadPoster(Uint8List bytes, String name) {
+  final url = html.Url.createObjectUrlFromBlob(html.Blob([bytes], 'image/png'));
+  final anchor = html.AnchorElement(href: url)..download = name;
+  html.document.body?.append(anchor);
+  anchor.click();
+  anchor.remove();
+  Timer(const Duration(minutes: 1), () => html.Url.revokeObjectUrl(url));
+}
+).hasMatch(path) &&
+          !retainedPaths.contains(path))
+      .toSet();
+  if (obsolete.isEmpty) return;
+
+  await db.transaction((txn) async {
+    for (final path in obsolete) {
+      await _store.record(path).delete(txn);
+    }
+  });
+  _persisted.removeAll(obsolete);
+  for (final path in obsolete) {
+    final file = projectFile(path);
+    if (await file.exists()) await file.delete();
+  }
+}
+
 void downloadPoster(Uint8List bytes, String name) {
   final url = html.Url.createObjectUrlFromBlob(html.Blob([bytes], 'image/png'));
   final anchor = html.AnchorElement(href: url)..download = name;
