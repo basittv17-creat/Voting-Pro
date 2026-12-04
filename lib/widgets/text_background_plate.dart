@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 /// Presets are keyed by stable names in saved projects.
 const premiumTextBackgrounds = <String, (int, int, int, double)>{
@@ -28,6 +31,7 @@ class TextBackgroundPlate extends StatelessWidget {
     this.design,
     this.opacity = .85,
     this.padding = 6,
+    this.edgeAdjustments = EdgeInsets.zero,
     this.radius = 8,
     this.borderWidth = 0,
     this.shadowBlur = 0,
@@ -40,6 +44,9 @@ class TextBackgroundPlate extends StatelessWidget {
   final double opacity, padding, radius, borderWidth, shadowBlur;
   final bool gradient;
 
+  /// Signed changes to the physical edges; text layout remains unchanged.
+  final EdgeInsets edgeAdjustments;
+
   @override
   Widget build(BuildContext context) {
     final preset = premiumTextBackgrounds[design];
@@ -48,40 +55,129 @@ class TextBackgroundPlate extends StatelessWidget {
         ? Color.lerp(color, Colors.purpleAccent, .55)!
         : Color(preset.$2);
     final stroke = preset == null ? Colors.white70 : Color(preset.$3);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: alpha),
-        gradient: gradient
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  color.withValues(alpha: alpha),
-                  second.withValues(alpha: alpha),
-                ],
-              )
-            : null,
-        borderRadius: BorderRadius.circular(radius.clamp(0, 36)),
-        border: borderWidth > 0
-            ? Border.all(
-                color: stroke.withValues(alpha: alpha),
-                width: borderWidth.clamp(0, 6),
-              )
-            : null,
-        boxShadow: shadowBlur <= 0 || alpha == 0
-            ? null
-            : [
-                BoxShadow(
-                  color: stroke.withValues(alpha: alpha * .4),
-                  blurRadius: shadowBlur,
-                ),
+    final decoration = BoxDecoration(
+      color: color.withValues(alpha: alpha),
+      gradient: gradient
+          ? LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                color.withValues(alpha: alpha),
+                second.withValues(alpha: alpha),
               ],
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(padding.clamp(0, 24)),
-        child: child,
-      ),
+            )
+          : null,
+      borderRadius: BorderRadius.circular(radius.clamp(0, 36)),
+      border: borderWidth > 0
+          ? Border.all(
+              color: stroke.withValues(alpha: alpha),
+              width: borderWidth.clamp(0, 6),
+            )
+          : null,
+      boxShadow: shadowBlur <= 0 || alpha == 0
+          ? null
+          : [
+              BoxShadow(
+                color: stroke.withValues(alpha: alpha * .4),
+                blurRadius: shadowBlur,
+              ),
+            ],
     );
+    final content = Padding(
+      padding: EdgeInsets.all(padding.clamp(0, 24)),
+      child: child,
+    );
+    if (edgeAdjustments == EdgeInsets.zero) {
+      return DecoratedBox(decoration: decoration, child: content);
+    }
+    return _AdjustedPlate(
+      decoration: decoration,
+      edges: edgeAdjustments,
+      child: content,
+    );
+  }
+}
+
+class _AdjustedPlate extends SingleChildRenderObjectWidget {
+  const _AdjustedPlate({
+    required this.decoration,
+    required this.edges,
+    required super.child,
+  });
+
+  final BoxDecoration decoration;
+  final EdgeInsets edges;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderAdjustedPlate(decoration, edges);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderAdjustedPlate renderObject,
+  ) =>
+      renderObject
+        ..decoration = decoration
+        ..edges = edges;
+}
+
+class _RenderAdjustedPlate extends RenderProxyBox {
+  _RenderAdjustedPlate(this._decoration, this._edges);
+
+  BoxDecoration _decoration;
+  EdgeInsets _edges;
+  BoxPainter? _painter;
+
+  set decoration(BoxDecoration value) {
+    if (_decoration == value) return;
+    _decoration = value;
+    _painter?.dispose();
+    _painter = null;
+    markNeedsPaint();
+  }
+
+  set edges(EdgeInsets value) {
+    if (_edges == value) return;
+    _edges = value;
+    markNeedsPaint();
+  }
+
+  (double, double) _axis(double extent, double leading, double trailing) {
+    final left = math.max(0.0, leading);
+    final right = math.max(0.0, trailing);
+    final trimLeft = math.max(0.0, -leading);
+    final trimRight = math.max(0.0, -trailing);
+    final available = math.max(0.0, extent + left + right - 2);
+    final trim = trimLeft + trimRight;
+    final factor = trim > available ? available / trim : 1.0;
+    return (-left + trimLeft * factor, extent + right - trimRight * factor);
+  }
+
+  Rect get _plate {
+    final (left, right) = _axis(size.width, _edges.left, _edges.right);
+    final (top, bottom) = _axis(size.height, _edges.top, _edges.bottom);
+    return Rect.fromLTRB(left, top, right, bottom);
+  }
+
+  @override
+  Rect get paintBounds => super.paintBounds.expandToInclude(_plate);
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final plate = _plate;
+    (_painter ??= _decoration.createBoxPainter()).paint(
+      context.canvas,
+      offset + plate.topLeft,
+      ImageConfiguration(size: plate.size),
+    );
+    super.paint(context, offset);
+  }
+
+  @override
+  void dispose() {
+    _painter?.dispose();
+    super.dispose();
   }
 }
 
@@ -140,10 +236,12 @@ class TextHandlePlacement extends SingleChildLayoutDelegate {
             .inscribe(childSize, (Offset.zero & size).deflate(margin))
             .topLeft;
     final x = desired.dx
-        .clamp(0.0, (canvasSize.width - childSize.width).clamp(0.0, double.infinity))
+        .clamp(0.0,
+            (canvasSize.width - childSize.width).clamp(0.0, double.infinity))
         .toDouble();
     final y = desired.dy
-        .clamp(0.0, (canvasSize.height - childSize.height).clamp(0.0, double.infinity))
+        .clamp(0.0,
+            (canvasSize.height - childSize.height).clamp(0.0, double.infinity))
         .toDouble();
     return Offset(x, y) - origin;
   }

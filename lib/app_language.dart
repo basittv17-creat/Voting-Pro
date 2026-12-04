@@ -80,6 +80,10 @@ class AppLanguage {
     "Apply Cutout to Photo A": "تصویر A پر کٹ آؤٹ لگائیں",
     "Apply Cutout to Photo B": "تصویر B پر کٹ آؤٹ لگائیں",
     "Leaving or switching pictures will discard the current cutout and its Undo history. Use Apply Cutout to save your work first.": "تصویر بدلنے سے موجودہ کٹ آؤٹ اور تبدیلیوں کی ہسٹری ختم ہو جائے گی۔ پہلے کٹ آؤٹ محفوظ کریں۔",
+    'Adjust top of text background': 'ٹیکسٹ کے پس منظر کا اوپری کنارہ',
+    'Adjust right of text background': 'ٹیکسٹ کے پس منظر کا دایاں کنارہ',
+    'Adjust bottom of text background': 'ٹیکسٹ کے پس منظر کا نچلا کنارہ',
+    'Adjust left of text background': 'ٹیکسٹ کے پس منظر کا بایاں کنارہ',
     'Delete Tagra sticker': 'تگڑا مقابلہ اسٹیکر حذف کریں',
     'Autosave is off. Export your poster before leaving.':
         'خودکار سیو بند ہے۔ ایپ بند کرنے سے پہلے اپنا پوسٹر ایکسپورٹ کریں۔',

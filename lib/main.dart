@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'services/project_files.dart';
@@ -494,6 +495,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   final Map<int, String> textBgDesigns = {};
   final Map<int, double> textBgOpacities = {};
   final Map<int, double> textBgPaddings = {};
+  final Map<int, EdgeInsets> textBgEdges = {};
   final Map<int, double> textBgRadii = {};
   final Map<int, double> textBgBorders = {};
   final Map<int, double> textBgShadows = {};
@@ -777,7 +779,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       'textLetterSpacings', 'textOpacities', 'textLineHeights',
       'textOutlineWidths', 'textOutlineColors', 'textCurves',
       'customFontPaths', 'textBgDesigns', 'textBgColors',
-      'textBgOpacities', 'textBgPaddings', 'textBgRadii',
+      'textBgOpacities', 'textBgPaddings', 'textBgEdges', 'textBgRadii',
       'textBgBorders', 'textBgShadows', 'textColors',
       'textGlowColors', 'textGlowStrengths', 'textShadowStrengths', 'photoBackgrounds',
       'photoScales', 'photoOffsets', 'templatePhotoScales',
@@ -1044,6 +1046,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         'textBgDesigns': _stringMapJson(textBgDesigns),
         'textBgOpacities': _doubleMapJson(textBgOpacities),
         'textBgPaddings': _doubleMapJson(textBgPaddings),
+        'textBgEdges': {
+          for (final entry in textBgEdges.entries)
+            entry.key.toString(): [
+              entry.value.left, entry.value.top,
+              entry.value.right, entry.value.bottom,
+            ],
+        },
         'textBgRadii': _doubleMapJson(textBgRadii),
         'textBgBorders': _doubleMapJson(textBgBorders),
         'textBgShadows': _doubleMapJson(textBgShadows),
@@ -1452,6 +1461,17 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         readBgColors();
         readBgValues('textBgOpacities', textBgOpacities, 1);
         readBgValues('textBgPaddings', textBgPaddings, 24);
+        textBgEdges.clear();
+        final savedEdges = data['textBgEdges'];
+        if (savedEdges is Map) {
+          for (final entry in savedEdges.entries) {
+            final index = int.tryParse(entry.key.toString());
+            final values = entry.value;
+            if (index == null || values is! List || values.length != 4) continue;
+            double edge(int i) => _backgroundEdgeLimit(_projectNumber(values[i]) ?? 0);
+            textBgEdges[index] = EdgeInsets.fromLTRB(edge(0), edge(1), edge(2), edge(3));
+          }
+        }
         readBgValues('textBgRadii', textBgRadii, 36);
         readBgValues('textBgBorders', textBgBorders, 6);
         readBgValues('textShadowStrengths', textShadowStrengths, 1);
@@ -3538,6 +3558,73 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     if (textBgOpacities[index] == 0) textBgOpacities[index] = .85;
   }
 
+  static double _backgroundEdgeLimit(double value) =>
+      value.clamp(-100.0, 160.0).toDouble();
+
+  void _adjustTextBackgroundEdge(int index, Alignment side, double amount) {
+    if (selectedTextIndex != index || !_textBackgroundVisible(index) ||
+        textBgDesigns[index] == null || isExportingPoster) return;
+    final edges = textBgEdges[index] ?? EdgeInsets.zero;
+    setState(() {
+      textBgEdges[index] = EdgeInsets.fromLTRB(
+        _backgroundEdgeLimit(edges.left + (side.x < 0 ? amount : 0)),
+        _backgroundEdgeLimit(edges.top + (side.y < 0 ? amount : 0)),
+        _backgroundEdgeLimit(edges.right + (side.x > 0 ? amount : 0)),
+        _backgroundEdgeLimit(edges.bottom + (side.y > 0 ? amount : 0)),
+      );
+    });
+  }
+
+  Widget _textBackgroundEdgeHandle(
+    int index, String name, String label, Alignment side, double textScale,
+  ) {
+    final horizontal = side.x != 0;
+    void adjust(double amount) => _adjustTextBackgroundEdge(index, side, amount);
+    void accessibleAdjust(double amount) {
+      _rememberTextEdit();
+      adjust(amount);
+    }
+    void start(DragStartDetails details) => _rememberTextEdit();
+    void update(DragUpdateDetails details) {
+      final delta = (details.primaryDelta ?? 0) * (horizontal ? side.x : side.y);
+      adjust(delta / textScale);
+    }
+    return Semantics(
+      label: AppLanguage.tr(label),
+      onIncrease: () => accessibleAdjust(4),
+      onDecrease: () => accessibleAdjust(-4),
+      child: GestureDetector(
+        key: ValueKey('text-background-edge-$name'),
+        behavior: HitTestBehavior.opaque,
+        dragStartBehavior: DragStartBehavior.down,
+        onHorizontalDragStart: horizontal ? start : null,
+        onHorizontalDragUpdate: horizontal ? update : null,
+        onVerticalDragStart: horizontal ? null : start,
+        onVerticalDragUpdate: horizontal ? null : update,
+        child: SizedBox.square(
+          dimension: 34,
+          child: Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xFF007C93),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 1.5),
+              ),
+              child: SizedBox.square(
+                dimension: 24,
+                child: Icon(
+                  horizontal ? Icons.swap_horiz : Icons.swap_vert,
+                  color: Colors.white,
+                  size: 16,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildBackgroundDock() {
     final index = _selectedTextForEditing;
     final revision = _textSelectionRevision;
@@ -3625,6 +3712,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       textBgDesigns.remove(index);
       textBgOpacities.remove(index);
       textBgPaddings.remove(index);
+      textBgEdges.remove(index);
       textBgRadii.remove(index);
       textBgBorders.remove(index);
       textBgShadows.remove(index);
@@ -3668,6 +3756,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       if (textBgDesigns[index] case final design?) textBgDesigns[next] = design;
       if (textBgOpacities.containsKey(index)) textBgOpacities[next] = textBgOpacities[index]!;
       if (textBgPaddings.containsKey(index)) textBgPaddings[next] = textBgPaddings[index]!;
+      if (textBgEdges[index] case final edges?) textBgEdges[next] = edges;
       if (textBgRadii.containsKey(index)) textBgRadii[next] = textBgRadii[index]!;
       if (textBgBorders.containsKey(index)) textBgBorders[next] = textBgBorders[index]!;
       if (textBgShadows.containsKey(index)) textBgShadows[next] = textBgShadows[index]!;
@@ -3773,6 +3862,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     'textBgDesigns': Map<int, String>.from(textBgDesigns),
     'textBgOpacities': Map<int, double>.from(textBgOpacities),
     'textBgPaddings': Map<int, double>.from(textBgPaddings),
+    'textBgEdges': Map<int, EdgeInsets>.from(textBgEdges),
     'textBgRadii': Map<int, double>.from(textBgRadii),
     'textBgBorders': Map<int, double>.from(textBgBorders),
     'textBgShadows': Map<int, double>.from(textBgShadows),
@@ -3811,6 +3901,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     textBgDesigns..clear()..addAll(snapshot['textBgDesigns'] as Map<int, String>);
     textBgOpacities..clear()..addAll(snapshot['textBgOpacities'] as Map<int, double>);
     textBgPaddings..clear()..addAll(snapshot['textBgPaddings'] as Map<int, double>);
+    textBgEdges..clear()..addAll(snapshot['textBgEdges'] as Map<int, EdgeInsets>);
     textBgRadii..clear()..addAll(snapshot['textBgRadii'] as Map<int, double>);
     textBgBorders..clear()..addAll(snapshot['textBgBorders'] as Map<int, double>);
     textBgShadows..clear()..addAll(snapshot['textBgShadows'] as Map<int, double>);
@@ -4516,6 +4607,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         textBgColors.remove(index);
         textBgOpacities.remove(index);
         textBgPaddings.remove(index);
+        textBgEdges.remove(index);
         textBgRadii.remove(index);
         textBgBorders.remove(index);
         textBgShadows.remove(index);
@@ -4727,6 +4819,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       final oldBgDesigns = Map<int, String>.from(textBgDesigns);
       final oldBgOpacities = Map<int, double>.from(textBgOpacities);
       final oldBgPaddings = Map<int, double>.from(textBgPaddings);
+      final oldBgEdges = Map<int, EdgeInsets>.from(textBgEdges);
       final oldBgRadii = Map<int, double>.from(textBgRadii);
       final oldBgBorders = Map<int, double>.from(textBgBorders);
       final oldBgShadows = Map<int, double>.from(textBgShadows);
@@ -4757,6 +4850,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       textBgDesigns.clear();
       textBgOpacities.clear();
       textBgPaddings.clear();
+      textBgEdges.clear();
       textBgRadii.clear();
       textBgBorders.clear();
       textBgShadows.clear();
@@ -4799,6 +4893,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (oldBgDesigns[sourceIndex] case final design?) textBgDesigns[i] = design;
         if (oldBgOpacities.containsKey(sourceIndex)) textBgOpacities[i] = oldBgOpacities[sourceIndex]!;
         if (oldBgPaddings.containsKey(sourceIndex)) textBgPaddings[i] = oldBgPaddings[sourceIndex]!;
+        if (oldBgEdges[sourceIndex] case final edges?) textBgEdges[i] = edges;
         if (oldBgRadii.containsKey(sourceIndex)) textBgRadii[i] = oldBgRadii[sourceIndex]!;
         if (oldBgBorders.containsKey(sourceIndex)) textBgBorders[i] = oldBgBorders[sourceIndex]!;
         if (oldBgShadows.containsKey(sourceIndex)) textBgShadows[i] = oldBgShadows[sourceIndex]!;
@@ -4876,6 +4971,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       final oldBgDesigns = Map<int, String>.from(textBgDesigns);
       final oldBgOpacities = Map<int, double>.from(textBgOpacities);
       final oldBgPaddings = Map<int, double>.from(textBgPaddings);
+      final oldBgEdges = Map<int, EdgeInsets>.from(textBgEdges);
       final oldBgRadii = Map<int, double>.from(textBgRadii);
       final oldBgBorders = Map<int, double>.from(textBgBorders);
       final oldBgShadows = Map<int, double>.from(textBgShadows);
@@ -4908,6 +5004,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       textBgDesigns.clear();
       textBgOpacities.clear();
       textBgPaddings.clear();
+      textBgEdges.clear();
       textBgRadii.clear();
       textBgBorders.clear();
       textBgShadows.clear();
@@ -4946,6 +5043,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (oldBgDesigns[sourceIndex] case final design?) textBgDesigns[i] = design;
         if (oldBgOpacities.containsKey(sourceIndex)) textBgOpacities[i] = oldBgOpacities[sourceIndex]!;
         if (oldBgPaddings.containsKey(sourceIndex)) textBgPaddings[i] = oldBgPaddings[sourceIndex]!;
+        if (oldBgEdges[sourceIndex] case final edges?) textBgEdges[i] = edges;
         if (oldBgRadii.containsKey(sourceIndex)) textBgRadii[i] = oldBgRadii[sourceIndex]!;
         if (oldBgBorders.containsKey(sourceIndex)) textBgBorders[i] = oldBgBorders[sourceIndex]!;
         if (oldBgShadows.containsKey(sourceIndex)) textBgShadows[i] = oldBgShadows[sourceIndex]!;
@@ -7395,6 +7493,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                                       index]
                                   : null,
                               backgroundDesign: textBgDesigns[index],
+                              backgroundEdgeAdjustments: textBgEdges[index] ?? EdgeInsets.zero,
                               backgroundRadius: textBgRadii[index] ?? 8,
                               backgroundOpacity:
                                   textBgOpacities[
@@ -7520,6 +7619,23 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                           ),
                         ),
                       ),
+                      if (!isExportingPoster &&
+                          isText &&
+                          selectedTextIndex == index &&
+                          _activeTextSection == TextToolSection.background &&
+                          _textBackgroundVisible(index) &&
+                          textBgDesigns[index] != null)
+                        for (final (name, label, side) in const [
+                          ('top', 'Adjust top of text background', Alignment.topCenter),
+                          ('right', 'Adjust right of text background', Alignment.centerRight),
+                          ('bottom', 'Adjust bottom of text background', Alignment.bottomCenter),
+                          ('left', 'Adjust left of text background', Alignment.centerLeft),
+                        ])
+                          textHandle(
+                            canvasSize!,
+                            side,
+                            _textBackgroundEdgeHandle(index, name, label, side, scale),
+                          ),
                       if (isSticker &&
                           isSelectedSticker)
                         Positioned(

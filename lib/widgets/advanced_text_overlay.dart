@@ -30,6 +30,7 @@ class AdvancedTextOverlay extends StatelessWidget {
     this.backgroundRadius = 8,
     this.backgroundOpacity = 0.8,
     this.backgroundExpansion = 0,
+    this.backgroundEdgeAdjustments = EdgeInsets.zero,
     this.backgroundGradient = false,
     this.backgroundShadowBlur = 0,
     this.backgroundBorderWidth = 0,
@@ -49,6 +50,7 @@ class AdvancedTextOverlay extends StatelessWidget {
   final double backgroundRadius;
   final double backgroundOpacity;
   final double backgroundExpansion;
+  final EdgeInsets backgroundEdgeAdjustments;
   final bool backgroundGradient;
   final double backgroundShadowBlur;
   final double backgroundBorderWidth;
@@ -68,6 +70,7 @@ class AdvancedTextOverlay extends StatelessWidget {
         design: backgroundDesign,
         opacity: backgroundOpacity,
         padding: math.max(2, backgroundExpansion),
+        edgeAdjustments: backgroundEdgeAdjustments,
         radius: backgroundRadius,
         borderWidth: backgroundBorderWidth,
         shadowBlur: backgroundShadowBlur,

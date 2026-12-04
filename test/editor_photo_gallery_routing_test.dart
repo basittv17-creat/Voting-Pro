@@ -224,12 +224,14 @@ void main() {
       }
     }
 
-    final replace = find.text('Change Photo A');
-    await tester.ensureVisible(replace);
-    await tester.tap(replace);
-    await tester.pumpAndSettle();
-    expect(gallery.opens, 1,
-        reason: 'Explicit template replacement still works');
+    for (final side in ['A', 'B']) {
+      final replace = find.text('Change Photo $side');
+      await tester.ensureVisible(replace);
+      await tester.tap(replace);
+      await tester.pumpAndSettle();
+    }
+    expect(gallery.opens, 2,
+        reason: 'Explicit replacement works on both sides');
     await tester.pumpWidget(const SizedBox.shrink());
 
     SharedPreferences.setMockInitialValues({
@@ -238,7 +240,22 @@ void main() {
     await openEditor();
     await tester.tap(find.byKey(const ValueKey('photo-frame-A')));
     await tester.pumpAndSettle();
-    expect(gallery.opens, 2, reason: 'Empty classic photo still opens gallery');
+    expect(gallery.opens, 3, reason: 'Empty classic photo still opens gallery');
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    SharedPreferences.setMockInitialValues({
+      projectKey: jsonEncode({
+        'version': 1,
+        'selectedReadyMadeTemplate': 'royal_a_vs_b_battle',
+        'showVs': false,
+      }),
+    });
+    await openEditor();
+    for (final side in ['A', 'B']) {
+      await tester.tap(find.byKey(ValueKey('editor-photo-viewport-$side')));
+      await tester.pumpAndSettle();
+    }
+    expect(gallery.opens, 5, reason: 'Both empty template slots open gallery');
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
