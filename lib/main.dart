@@ -255,6 +255,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   // Serialize disk writes so overlapping autosaves/lifecycle saves cannot race.
   Future<void> _saveQueue = Future<void>.value();
   bool _isRestoringProject = true;
+  // A failed restore must never let a blank editor overwrite the saved project.
+  bool _projectReadyForSave = false;
   bool _isRestartingProject = false;
   bool _isApplyingRestoredProjectState = false;
   bool _projectChangedDuringRestore = false;
@@ -644,7 +646,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   }
 
   void _scheduleProjectSave() {
-    if (!mounted || _isRestoringProject || _isRestartingProject) return;
+    if (!mounted || !_projectReadyForSave || _isRestartingProject) return;
     _autoSaveTimer?.cancel();
     _autoSaveTimer = Timer(const Duration(milliseconds: 650), () {
       unawaited(_saveProject());
@@ -976,7 +978,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   };
 
   Future<void> _saveProject() {
-    if (_isRestoringProject || _isRestartingProject) {
+    if (!_projectReadyForSave || _isRestartingProject) {
       return Future<void>.value();
     }
     final save = _saveQueue.then((_) => _saveProjectSnapshot());
@@ -1181,8 +1183,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       final backupRaw = prefs.getString(_projectBackupSaveKey);
       final backupData = _decodeProjectSnapshot(backupRaw);
       if ((primaryRaw == null || primaryRaw.isEmpty) &&
-          backupData == null) {
+          (backupRaw == null || backupRaw.isEmpty)) {
         _applyFirstLaunchDefaultDesign();
+        _projectReadyForSave = true;
         _projectChangedDuringRestore = true;
         return;
       }
@@ -1204,9 +1207,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       repairedFields = jsonEncode(data) != jsonEncode(decoded);
       shouldRewrite = recoveredPrevious || repairedFields;
       _durableSnapshot = raw;
-      if (recoveredPrevious && raw != null) {
-        await prefs.setString(_projectSaveKey, raw);
-      }
       if (kIsWeb) {
         await restoreBrowserFiles({
           ..._browserPaths(data),
@@ -1249,7 +1249,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       }
       if (_imagePaths(data).isNotEmpty ||
           (backupData != null && _imagePaths(backupData).isNotEmpty)) {
-        await _cleanupOrphanedProjectFiles(data, backupData);
+        try {
+          await _cleanupOrphanedProjectFiles(data, backupData);
+        } catch (_) {
+          // Cleanup is optional. Still open the saved project when it fails.
+        }
       }
       final imageAPath = _projectPath(data['imageA']);
       final imageBPath = _projectPath(data['imageB']);
@@ -1596,6 +1600,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         showTextTools = false;
       });
       _isApplyingRestoredProjectState = false;
+      _projectReadyForSave = true;
       if (recoveredPrevious) {
         msg('Recovered the previous saved project. Some recent changes may be missing.');
       } else if (repairedFields) {

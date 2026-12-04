@@ -2,11 +2,20 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+// ignore: depend_on_referenced_packages
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voting_pro/main.dart';
 
 const _projectKey = 'voting_pro_project_v1';
 const _backupKey = 'voting_pro_project_backup_v1';
+
+class _UnavailableProjectDirectory extends PathProviderPlatform {
+  @override
+  Future<String?> getApplicationSupportPath() async {
+    throw StateError('Project directory unavailable');
+  }
+}
 
 void main() {
   testWidgets(
@@ -65,6 +74,52 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('Cleanup failure does not prevent restoring saved text',
+      (tester) async {
+    final previous = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _UnavailableProjectDirectory();
+    addTearDown(() => PathProviderPlatform.instance = previous);
+
+    SharedPreferences.setMockInitialValues({
+      _projectKey: jsonEncode({
+        'imageA': '/not-present/image-a.png',
+        'overlays': ['Keep this poster'],
+        'textOverlayIds': [0],
+      }),
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: Editor()));
+    await tester.pumpAndSettle();
+    expect(find.text('Keep this poster'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('An unreadable project is preserved when the app pauses',
+      (tester) async {
+    final primary = jsonEncode({
+      'version': 2,
+      'overlays': ['Keep this poster']
+    });
+    const backup = '{incomplete-backup';
+    SharedPreferences.setMockInitialValues({
+      _projectKey: primary,
+      _backupKey: backup,
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: Editor()));
+    await tester.pumpAndSettle();
+    final editor = tester.state(find.byType(Editor)) as WidgetsBindingObserver;
+    editor.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await tester.pumpAndSettle();
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(_projectKey), primary);
+    expect(prefs.getString(_backupKey), backup);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'corrupt current snapshot recovers the previous durable snapshot',
