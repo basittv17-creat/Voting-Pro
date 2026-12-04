@@ -6226,8 +6226,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   }
 
   double get _votingStickerInset {
-    final viewportWidth = MediaQuery.maybeOf(context)?.size.width ?? 360.0;
-    return (viewportWidth * 0.045).clamp(16.0, 32.0).toDouble();
+    // Anchor both default voting badges to the poster's outer top corners.
+    // This keeps them on the gold frame instead of floating over the photos.
+    return 0.0;
   }
 
   bool? get _photoToolsSide =>

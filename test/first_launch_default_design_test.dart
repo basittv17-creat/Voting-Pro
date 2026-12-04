@@ -83,6 +83,30 @@ void main() {
     expect(find.byType(SideLabelArtwork), findsNWidgets(2));
     expect(find.byKey(const ValueKey('voting-sticker-A')), findsOneWidget);
     expect(find.byKey(const ValueKey('voting-sticker-B')), findsOneWidget);
+
+    // Both badges must sit flush against the poster's top corners. The
+    // Screenshot widget captures this same Stack, so export uses these offsets.
+    final stickerAPlacement = tester.widget<Positioned>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('voting-sticker-A')),
+            matching: find.byType(Positioned),
+          )
+          .first,
+    );
+    final stickerBPlacement = tester.widget<Positioned>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('voting-sticker-B')),
+            matching: find.byType(Positioned),
+          )
+          .first,
+    );
+    expect(stickerAPlacement.left, 0.0);
+    expect(stickerAPlacement.top, 0.0);
+    expect(stickerBPlacement.right, 0.0);
+    expect(stickerBPlacement.top, 0.0);
+
     expect(find.byKey(const ValueKey('tagra-sticker-0')), findsOneWidget);
     expect(find.text('A SIDE NAME'), findsOneWidget);
     expect(find.text('B SIDE NAME'), findsOneWidget);
