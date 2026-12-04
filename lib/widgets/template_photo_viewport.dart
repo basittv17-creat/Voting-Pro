@@ -58,9 +58,10 @@ class TemplatePhotoViewport extends StatefulWidget {
     this.borderRadius = BorderRadius.zero,
     this.photoInsets = EdgeInsets.zero,
     this.placeholder,
-    this.onTap,
+    this.onPick,
     this.onSelected,
     this.onTransform,
+    this.selected = false,
     this.semanticLabel,
     this.interactive = true,
     this.imageKey,
@@ -78,11 +79,13 @@ class TemplatePhotoViewport extends StatefulWidget {
   /// Unobstructed photo area inside the decorative aperture.
   final EdgeInsets photoInsets;
   final Widget? placeholder;
-  final VoidCallback? onTap;
+  /// Used only for an empty slot. Existing photos are selected, not replaced.
+  final VoidCallback? onPick;
   final VoidCallback? onSelected;
   final void Function(double scale, Offset offset)? onTransform;
   final String? semanticLabel;
   final bool interactive;
+  final bool selected;
   final Key? imageKey;
   final PhotoViewportImageBuilder? imageBuilder;
   final FilterQuality filterQuality;
@@ -242,6 +245,18 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
               )
             else if (widget.placeholder != null)
               Positioned.fill(child: widget.placeholder!),
+            if (widget.interactive && widget.selected && widget.file != null)
+              Positioned.fromRect(
+                rect: photoRect,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border.all(color: const Color(0xFFFFD36B), width: 3),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                ),
+              ),
           ],
           ),
         ),
@@ -249,10 +264,22 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
 
       final canTransform = widget.interactive &&
           widget.file != null && widget.onTransform != null;
-      if (widget.interactive && (widget.onTap != null || canTransform)) {
+      VoidCallback? onTap;
+      if (widget.interactive) {
+        final pick = widget.onPick;
+        if (widget.file != null) {
+          onTap = widget.onSelected;
+        } else if (pick != null) {
+          onTap = () {
+            widget.onSelected?.call();
+            pick();
+          };
+        }
+      }
+      if (onTap != null || canTransform) {
         content = GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
+          onTap: onTap,
           onScaleStart: canTransform ? (details) {
             _startScale = scale;
             _startOffset = visibleOffset;
@@ -285,7 +312,12 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
         );
       }
       if (widget.semanticLabel == null) return content;
-      return Semantics(label: widget.semanticLabel, button: widget.onTap != null, child: content);
+      return Semantics(
+        label: widget.semanticLabel,
+        button: onTap != null,
+        selected: widget.interactive && widget.file != null ? widget.selected : null,
+        child: content,
+      );
     },
   );
 }

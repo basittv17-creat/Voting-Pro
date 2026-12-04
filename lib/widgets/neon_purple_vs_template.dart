@@ -21,6 +21,7 @@ class NeonPurpleVsTemplate extends StatefulWidget {
     this.initialOffsetB = Offset.zero,
     this.onPhotoTransform,
     this.onPhotoSelected,
+    this.selectedSideA,
     this.photoBackgroundBuilder,
   });
 
@@ -38,6 +39,7 @@ class NeonPurpleVsTemplate extends StatefulWidget {
   final Offset initialOffsetB;
   final void Function(bool sideA, double scale, Offset offset)? onPhotoTransform;
   final ValueChanged<bool>? onPhotoSelected;
+  final bool? selectedSideA;
   final Widget Function(bool sideA)? photoBackgroundBuilder;
 
   @override
@@ -87,9 +89,9 @@ class _NeonPurpleVsTemplateState extends State<NeonPurpleVsTemplate> {
           : const EdgeInsets.fromLTRB(65, 20, 2, 34),
       minScale: 0.65,
       maxScale: 7,
-      onTap: widget.preview || widget.isExporting
-          ? null
-          : () => widget.onPickPhoto(sideA),
+      interactive: !widget.preview && !widget.isExporting,
+      selected: widget.selectedSideA == sideA,
+      onPick: () => widget.onPickPhoto(sideA),
       onSelected: widget.preview || widget.isExporting
           ? null
           : () => widget.onPhotoSelected?.call(sideA),

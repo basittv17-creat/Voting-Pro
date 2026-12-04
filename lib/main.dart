@@ -2078,7 +2078,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           _photoStartScales[sideA] = 1.0;
           _templatePhotoScales[sideA] = 1.0;
           _templatePhotoOffsets[sideA] = Offset.zero;
-          _templatePhotoStartScales[sideA] = 1.0;
           // Explicitly choosing a photo overrides the sticky text lock.
           _clearCanvasSelection();
           if (keepRemoverOpen) {
@@ -2323,6 +2322,18 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     );
   }
 
+  void _selectTemplatePhoto(bool sideA) {
+    if (_selectedTemplatePhotoSideA == sideA) return;
+    setState(() => _selectCanvasObject(templatePhotoSideA: sideA));
+  }
+
+  void _transformTemplatePhoto(bool sideA, double scale, Offset offset) {
+    setState(() {
+      _templatePhotoScales[sideA] = scale;
+      _templatePhotoOffsets[sideA] = offset;
+    });
+  }
+
   Widget _buildReadyMadeTemplateArtwork({bool preview = false}) {
     final arena = TagraArena.fromId(selectedReadyMadeTemplate);
     if (arena != null) {
@@ -2343,11 +2354,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         ),
         onPick: pick,
         onName: editSideLabelText,
-        onSelect: (side) => _selectCanvasObject(templatePhotoSideA: side),
-        onTransform: (side, scale, offset) => setState(() {
-          _templatePhotoScales[side] = scale;
-          _templatePhotoOffsets[side] = offset;
-        }),
+        selectedSideA: _selectedTemplatePhotoSideA,
+        onSelect: _selectTemplatePhoto,
+        onTransform: _transformTemplatePhoto,
       );
     }
     if (selectedReadyMadeTemplate == 'royal_a_vs_b_battle') {
@@ -2375,19 +2384,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           sideA,
           fallback: const ColoredBox(color: Color(0xff171c27)),
         ),
-        onPickPhoto: (sideA) {
-          _selectCanvasObject(templatePhotoSideA: sideA);
-          pick(sideA);
-        },
-        onEditName: (sideA) => editSideLabelText(sideA),
-        onPhotoSelected: (sideA) =>
-            _selectCanvasObject(templatePhotoSideA: sideA),
-        onPhotoTransform: (sideA, scale, offset) {
-          setState(() {
-            _templatePhotoScales[sideA] = scale;
-            _templatePhotoOffsets[sideA] = offset;
-          });
-        },
+        selectedSideA: _selectedTemplatePhotoSideA,
+        onPickPhoto: pick,
+        onEditName: editSideLabelText,
+        onPhotoSelected: _selectTemplatePhoto,
+        onPhotoTransform: _transformTemplatePhoto,
       );
     }
     if (selectedReadyMadeTemplate == 'dart_royal_emerald_battle') {
@@ -2406,19 +2407,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           sideA,
           fallback: const ColoredBox(color: Colors.black),
         ),
-        onPickPhoto: (sideA) {
-          _selectCanvasObject(templatePhotoSideA: sideA);
-          pick(sideA);
-        },
-        onEditName: (sideA) => editSideLabelText(sideA),
-        onPhotoSelected: (sideA) =>
-            _selectCanvasObject(templatePhotoSideA: sideA),
-        onPhotoTransform: (sideA, scale, offset) {
-          setState(() {
-            _templatePhotoScales[sideA] = scale;
-            _templatePhotoOffsets[sideA] = offset;
-          });
-        },
+        selectedSideA: _selectedTemplatePhotoSideA,
+        onPickPhoto: pick,
+        onEditName: editSideLabelText,
+        onPhotoSelected: _selectTemplatePhoto,
+        onPhotoTransform: _transformTemplatePhoto,
       );
     }
     if (selectedReadyMadeTemplate == 'metallic_vs_battle') {
@@ -2437,19 +2430,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           sideA,
           fallback: const ColoredBox(color: Color(0xff080808)),
         ),
-        onPickPhoto: (sideA) {
-          _selectCanvasObject(templatePhotoSideA: sideA);
-          pick(sideA);
-        },
-        onEditName: (sideA) => editSideLabelText(sideA),
-        onPhotoSelected: (sideA) =>
-            _selectCanvasObject(templatePhotoSideA: sideA),
-        onPhotoTransform: (sideA, scale, offset) {
-          setState(() {
-            _templatePhotoScales[sideA] = scale;
-            _templatePhotoOffsets[sideA] = offset;
-          });
-        },
+        selectedSideA: _selectedTemplatePhotoSideA,
+        onPickPhoto: pick,
+        onEditName: editSideLabelText,
+        onPhotoSelected: _selectTemplatePhoto,
+        onPhotoTransform: _transformTemplatePhoto,
       );
     }
     if (selectedReadyMadeTemplate == 'neon_purple_showdown') {
@@ -2468,19 +2453,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           sideA,
           fallback: const ColoredBox(color: Color(0xff171923)),
         ),
-        onPickPhoto: (sideA) {
-          _selectCanvasObject(templatePhotoSideA: sideA);
-          pick(sideA);
-        },
-        onEditName: (sideA) => editSideLabelText(sideA),
-        onPhotoSelected: (sideA) =>
-            _selectCanvasObject(templatePhotoSideA: sideA),
-        onPhotoTransform: (sideA, scale, offset) {
-          setState(() {
-            _templatePhotoScales[sideA] = scale;
-            _templatePhotoOffsets[sideA] = offset;
-          });
-        },
+        selectedSideA: _selectedTemplatePhotoSideA,
+        onPickPhoto: pick,
+        onEditName: editSideLabelText,
+        onPhotoSelected: _selectTemplatePhoto,
+        onPhotoTransform: _transformTemplatePhoto,
       );
     }
     return LayoutBuilder(
@@ -2518,7 +2495,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             ),
             minScale: 0.8,
             maxScale: 8,
-            interactive: false,
+            interactive: !preview && !isExportingPoster,
+            selected: _selectedTemplatePhotoSideA == sideA,
+            semanticLabel: AppLanguage.tr(sideA ? 'Photo A' : 'Photo B'),
+            onPick: () => pick(sideA),
+            onSelected: () => _selectTemplatePhoto(sideA),
+            onTransform: (scale, offset) =>
+                _transformTemplatePhoto(sideA, scale, offset),
             imageKey: photo == null
                 ? null
                 : ValueKey<String>('template-photo-${sideA ? "A" : "B"}-${photo.path}'),
@@ -2565,27 +2548,33 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 height: h * 0.545,
                 child: photoLayer(false),
               ),
-              Image.asset(
-                'assets/templates/Tagra_Muqabla_Template.png',
-                fit: BoxFit.fill,
-                gaplessPlayback: true,
-                filterQuality: FilterQuality.high,
+              IgnorePointer(
+                child: Image.asset(
+                  'assets/templates/Tagra_Muqabla_Template.png',
+                  fit: BoxFit.fill,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.high,
+                ),
               ),
 
               if (!preview && _templateANameEdited)
                 Positioned.fill(
-                  child: Image.asset(
-                    'assets/templates/Tagra_Muqabla_A_NamePlate.png',
-                    fit: BoxFit.fill,
-                    gaplessPlayback: true,
+                  child: IgnorePointer(
+                    child: Image.asset(
+                      'assets/templates/Tagra_Muqabla_A_NamePlate.png',
+                      fit: BoxFit.fill,
+                      gaplessPlayback: true,
+                    ),
                   ),
                 ),
               if (!preview && _templateBNameEdited)
                 Positioned.fill(
-                  child: Image.asset(
-                    'assets/templates/Tagra_Muqabla_B_NamePlate.png',
-                    fit: BoxFit.fill,
-                    gaplessPlayback: true,
+                  child: IgnorePointer(
+                    child: Image.asset(
+                      'assets/templates/Tagra_Muqabla_B_NamePlate.png',
+                      fit: BoxFit.fill,
+                      gaplessPlayback: true,
+                    ),
                   ),
                 ),
 
@@ -2618,67 +2607,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                   ),
                 ),
 
-              // Separate photo hit areas sit above the artwork, so transparent PNG pixels never block taps.
-              if (!preview)
-                Positioned(
-                  left: w * 0.018,
-                  top: h * 0.220,
-                  width: w * 0.320,
-                  height: h * 0.530,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () { pick(true); },
-                    onScaleStart: (_) {
-                      _selectCanvasObject(templatePhotoSideA: true);
-                      _templatePhotoStartScales[true] =
-                          _templatePhotoScales[true] ?? 1.0;
-                    },
-                    onScaleUpdate: (details) {
-                      if (_selectedTemplatePhotoSideA != true) return;
-                      setState(() {
-                        _templatePhotoScales[true] =
-                            ((_templatePhotoStartScales[true] ?? 1.0) *
-                                    details.scale)
-                                .clamp(0.8, 8.0)
-                                .toDouble();
-                        _templatePhotoOffsets[true] =
-                            (_templatePhotoOffsets[true] ?? Offset.zero) +
-                                details.focalPointDelta;
-                      });
-                    },
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-              if (!preview)
-                Positioned(
-                  left: w * 0.655,
-                  top: h * 0.220,
-                  width: w * 0.330,
-                  height: h * 0.530,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () { pick(false); },
-                    onScaleStart: (_) {
-                      _selectCanvasObject(templatePhotoSideA: false);
-                      _templatePhotoStartScales[false] =
-                          _templatePhotoScales[false] ?? 1.0;
-                    },
-                    onScaleUpdate: (details) {
-                      if (_selectedTemplatePhotoSideA != false) return;
-                      setState(() {
-                        _templatePhotoScales[false] =
-                            ((_templatePhotoStartScales[false] ?? 1.0) *
-                                    details.scale)
-                                .clamp(0.8, 8.0)
-                                .toDouble();
-                        _templatePhotoOffsets[false] =
-                            (_templatePhotoOffsets[false] ?? Offset.zero) +
-                                details.focalPointDelta;
-                      });
-                    },
-                    child: const SizedBox.expand(),
-                  ),
-                ),
             ],
           ),
         );
@@ -2739,7 +2667,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             ),
             minScale: 0.8,
             maxScale: 8,
-            interactive: false,
+            interactive: !preview && !isExportingPoster,
+            selected: _selectedTemplatePhotoSideA == sideA,
+            semanticLabel: AppLanguage.tr(sideA ? 'Photo A' : 'Photo B'),
+            onPick: () => pick(sideA),
+            onSelected: () => _selectTemplatePhoto(sideA),
+            onTransform: (scale, offset) =>
+                _transformTemplatePhoto(sideA, scale, offset),
             imageKey: photo == null
                 ? null
                 : ValueKey<String>('template-photo-${sideA ? "A" : "B"}-${photo.path}'),
@@ -2768,15 +2702,19 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 width: w * (545 / 1448), height: h * (772 / 1086),
                 child: photoLayer(false),
               ),
-              Image.asset(
-                'assets/templates/Royal_A_vs_B_Battle_Template.png',
-                fit: BoxFit.fill, gaplessPlayback: true,
-                filterQuality: FilterQuality.high,
+              IgnorePointer(
+                child: Image.asset(
+                  'assets/templates/Royal_A_vs_B_Battle_Template.png',
+                  fit: BoxFit.fill, gaplessPlayback: true,
+                  filterQuality: FilterQuality.high,
+                ),
               ),
               // Removes only the printed instruction text inside the two original name strips.
-              Image.asset(
-                'assets/templates/Royal_Battle_NameStrip_CleanOverlay.png',
-                fit: BoxFit.fill, gaplessPlayback: true,
+              IgnorePointer(
+                child: Image.asset(
+                  'assets/templates/Royal_Battle_NameStrip_CleanOverlay.png',
+                  fit: BoxFit.fill, gaplessPlayback: true,
+                ),
               ),
               if (!preview)
                 Positioned(
@@ -2800,54 +2738,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                     child: _templateBNameEdited
                         ? _royalTemplateName(bSideLabelText, availableWidth: w * 0.345)
                         : const SizedBox.expand(),
-                  ),
-                ),
-              if (!preview)
-                Positioned(
-                  left: w * (66 / 1448), top: h * (74 / 1086),
-                  width: w * (548 / 1448), height: h * (774 / 1086),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => pick(true),
-                    onScaleStart: (_) {
-                      _selectCanvasObject(templatePhotoSideA: true);
-                      _templatePhotoStartScales[true] = _templatePhotoScales[true] ?? 1.0;
-                    },
-                    onScaleUpdate: (details) {
-                      if (_selectedTemplatePhotoSideA != true) return;
-                      setState(() {
-                        _templatePhotoScales[true] =
-                            ((_templatePhotoStartScales[true] ?? 1.0) * details.scale)
-                                .clamp(0.8, 8.0).toDouble();
-                        _templatePhotoOffsets[true] =
-                            (_templatePhotoOffsets[true] ?? Offset.zero) + details.focalPointDelta;
-                      });
-                    },
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-              if (!preview)
-                Positioned(
-                  left: w * (838 / 1448), top: h * (75 / 1086),
-                  width: w * (545 / 1448), height: h * (772 / 1086),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => pick(false),
-                    onScaleStart: (_) {
-                      _selectCanvasObject(templatePhotoSideA: false);
-                      _templatePhotoStartScales[false] = _templatePhotoScales[false] ?? 1.0;
-                    },
-                    onScaleUpdate: (details) {
-                      if (_selectedTemplatePhotoSideA != false) return;
-                      setState(() {
-                        _templatePhotoScales[false] =
-                            ((_templatePhotoStartScales[false] ?? 1.0) * details.scale)
-                                .clamp(0.8, 8.0).toDouble();
-                        _templatePhotoOffsets[false] =
-                            (_templatePhotoOffsets[false] ?? Offset.zero) + details.focalPointDelta;
-                      });
-                    },
-                    child: const SizedBox.expand(),
                   ),
                 ),
             ],
@@ -6323,7 +6213,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       _photoStartScales[sideA] = 1.0;
       _templatePhotoScales[sideA] = 1.0;
       _templatePhotoOffsets[sideA] = Offset.zero;
-      _templatePhotoStartScales[sideA] = 1.0;
     });
   }
 
@@ -6489,10 +6378,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   final Map<bool, Offset> _templatePhotoOffsets = {
     true: Offset.zero,
     false: Offset.zero,
-  };
-  final Map<bool, double> _templatePhotoStartScales = {
-    true: 1.0,
-    false: 1.0,
   };
 
   // Exactly one canvas object is active at a time. This prevents overlapping
@@ -6720,10 +6605,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               maxScale: 5.0,
               filterQuality: FilterQuality.medium,
               interactive: !_textOwnsCanvasGestures && !isExportingPoster,
-              onTap: () {
-                if (_textOwnsCanvasGestures) return;
-                setState(() => _selectCanvasObject(photoSideA: sideA));
-              },
               onSelected: () {
                 if (_textOwnsCanvasGestures) return;
                 setState(() {

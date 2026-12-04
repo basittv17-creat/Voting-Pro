@@ -30,6 +30,7 @@ class TagraMuqabalaDartTemplate extends StatefulWidget {
     this.initialOffsetB = Offset.zero,
     this.onPhotoTransform,
     this.onPhotoSelected,
+    this.selectedSideA,
     this.photoBackgroundBuilder,
   });
 
@@ -49,6 +50,7 @@ class TagraMuqabalaDartTemplate extends StatefulWidget {
   final void Function(bool sideA, double scale, Offset offset)?
       onPhotoTransform;
   final ValueChanged<bool>? onPhotoSelected;
+  final bool? selectedSideA;
   final Widget Function(bool sideA)? photoBackgroundBuilder;
 
   @override
@@ -114,12 +116,9 @@ class _TagraMuqabalaDartTemplateState
       minScale: 0.65,
       maxScale: 7,
       semanticLabel: 'Photo ' + (sideA ? 'A' : 'B'),
-      onTap: widget.preview || widget.isExporting
-          ? null
-          : () {
-              widget.onPhotoSelected?.call(sideA);
-              widget.onPickPhoto(sideA);
-            },
+      interactive: !widget.preview && !widget.isExporting,
+      selected: widget.selectedSideA == sideA,
+      onPick: () => widget.onPickPhoto(sideA),
       onSelected: widget.preview || widget.isExporting
           ? null
           : () => widget.onPhotoSelected?.call(sideA),

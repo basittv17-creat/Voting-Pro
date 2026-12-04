@@ -35,6 +35,7 @@ class TagraArenaPoster extends StatelessWidget {
     this.offsets = const {},
     this.onPick,
     this.onSelect,
+    this.selectedSideA,
     this.onName,
     this.onTransform,
     this.photoBackgroundBuilder,
@@ -50,6 +51,7 @@ class TagraArenaPoster extends StatelessWidget {
   final Map<bool, double> scales;
   final Map<bool, Offset> offsets;
   final ValueChanged<bool>? onPick, onSelect, onName;
+  final bool? selectedSideA;
   final void Function(bool, double, Offset)? onTransform;
   final Widget Function(bool sideA)? photoBackgroundBuilder;
 
@@ -84,13 +86,10 @@ class TagraArenaPoster extends StatelessWidget {
                   semanticLabel: urdu
                       ? (side ? 'تصویر اے' : 'تصویر بی')
                       : AppLanguage.tr('Photo ${side ? "A" : "B"}'),
-                  onTap: exporting || onPick == null
-                      ? null
-                      : () {
-                          onSelect?.call(side);
-                          if ((side ? photoA : photoB) == null) onPick!(side);
-                        },
-                  onSelected: () => onSelect?.call(side),
+                  interactive: !exporting,
+                  selected: selectedSideA == side,
+                  onPick: onPick == null ? null : () => onPick!(side),
+                  onSelected: onSelect == null ? null : () => onSelect!(side),
                   onTransform: exporting || onTransform == null
                       ? null
                       : (scale, offset) => onTransform!(side, scale, offset),

@@ -20,6 +20,7 @@ class DartVersusBattleTemplate extends StatefulWidget {
     this.initialOffsetB = Offset.zero,
     this.onPhotoTransform,
     this.onPhotoSelected,
+    this.selectedSideA,
     this.photoBackgroundBuilder,
   });
 
@@ -31,6 +32,7 @@ class DartVersusBattleTemplate extends StatefulWidget {
   final Offset initialOffsetA, initialOffsetB;
   final void Function(bool, double, Offset)? onPhotoTransform;
   final ValueChanged<bool>? onPhotoSelected;
+  final bool? selectedSideA;
   final Widget Function(bool)? photoBackgroundBuilder;
 
   @override
@@ -77,9 +79,9 @@ class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
       offset: sideA ? offsetA : offsetB,
       minScale: 0.65,
       maxScale: 7,
-      onTap: widget.preview || widget.isExporting
-          ? null
-          : () => widget.onPickPhoto(sideA),
+      interactive: !widget.preview && !widget.isExporting,
+      selected: widget.selectedSideA == sideA,
+      onPick: () => widget.onPickPhoto(sideA),
       onSelected: widget.preview || widget.isExporting
           ? null
           : () => widget.onPhotoSelected?.call(sideA),
