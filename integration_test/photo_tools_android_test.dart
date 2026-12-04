@@ -85,6 +85,25 @@ void main() {
     Finder action(String title) =>
         find.descendant(of: toolbar, matching: find.text(title));
 
+    // Image transparency is decoded asynchronously in a worker isolate.
+    // Wait for the real result, rather than assuming the first settled frame
+    // means the photo analysis has finished.
+    Future<void> waitForBackgroundAnalysis() async {
+      final panel = find.byType(PhotoBackgroundSettings);
+      expect(panel, findsOneWidget);
+      for (var attempt = 0; attempt < 100; attempt++) {
+        if (find.descendant(
+          of: panel,
+          matching: find.byType(LinearProgressIndicator),
+        ).evaluate().isEmpty) {
+          await tester.pumpAndSettle();
+          return;
+        }
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      fail('Photo background analysis did not finish');
+    }
+
     Future<void> tap(Finder target) async {
       await tester.ensureVisible(target);
       await tester.pumpAndSettle();
@@ -152,6 +171,7 @@ void main() {
     expect(tester.getSize(imageFor('B')), bSize);
     await tap(action('Zoom Out'));
     await tap(action('Backgrounds'));
+    await waitForBackgroundAnalysis();
     expect(find.byType(PhotoSceneCard), findsWidgets);
     mark('photo-a-backgrounds-opened');
     await tap(find.text('Ocean'));
@@ -180,6 +200,7 @@ void main() {
     expect(find.byKey(const ValueKey('photo-selection-A')), findsNothing);
     await capture('photo-04-side-b');
     await tap(action('Backgrounds'));
+    await waitForBackgroundAnalysis();
     mark('photo-b-backgrounds-opened');
     expect(
       find.text('Use Remove Background first to reveal a photo background.'),
@@ -332,6 +353,25 @@ void main() {
     await voting_pro.main();
     await tester.pumpAndSettle();
 
+    // Image transparency is decoded asynchronously in a worker isolate.
+    // Wait for the real result, rather than assuming the first settled frame
+    // means the photo analysis has finished.
+    Future<void> waitForBackgroundAnalysis() async {
+      final panel = find.byType(PhotoBackgroundSettings);
+      expect(panel, findsOneWidget);
+      for (var attempt = 0; attempt < 100; attempt++) {
+        if (find.descendant(
+          of: panel,
+          matching: find.byType(LinearProgressIndicator),
+        ).evaluate().isEmpty) {
+          await tester.pumpAndSettle();
+          return;
+        }
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      fail('Photo background analysis did not finish');
+    }
+
     Future<void> tap(Finder target) async {
       await tester.ensureVisible(target);
       await tester.pumpAndSettle();
@@ -340,6 +380,7 @@ void main() {
     }
 
     await tap(find.text('A BG'));
+    await waitForBackgroundAnalysis();
     expect(find.text('Backgrounds — A Side'), findsOneWidget);
     expect(find.byType(PhotoSceneCard), findsWidgets);
     await tap(find.byKey(const ValueKey('scene-arena')));
@@ -353,6 +394,7 @@ void main() {
     );
 
     await tap(find.text('B BG'));
+    await waitForBackgroundAnalysis();
     expect(find.text('Backgrounds — B Side'), findsOneWidget);
     await tap(find.byKey(const ValueKey('scene-cage')));
     final bBackground = find.byKey(
@@ -365,6 +407,7 @@ void main() {
     );
 
     await tap(find.text('A BG'));
+    await waitForBackgroundAnalysis();
     expect(
       tester
           .widget<PhotoSceneCard>(find.byKey(const ValueKey('scene-arena')))
@@ -372,6 +415,7 @@ void main() {
       isTrue,
     );
     await tap(find.text('B BG'));
+    await waitForBackgroundAnalysis();
     expect(
       tester
           .widget<PhotoSceneCard>(find.byKey(const ValueKey('scene-cage')))

@@ -123,7 +123,8 @@ class _NeonPurpleVsTemplateState extends State<NeonPurpleVsTemplate> {
           fit: BoxFit.scaleDown,
           child: Text(value,
             maxLines: 1,
-            textDirection: TextDirection.rtl,
+            textDirection: RegExp(r'[\u0600-\u06FF]').hasMatch(value)
+                ? TextDirection.rtl : TextDirection.ltr,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: 'NotoNastaliqUrdu',

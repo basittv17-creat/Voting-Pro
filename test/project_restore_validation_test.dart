@@ -10,6 +10,33 @@ const _backupKey = 'voting_pro_project_backup_v1';
 
 void main() {
   testWidgets(
+    'invalid overlay slots preserve the surviving text and its styles',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        _projectKey: jsonEncode({
+          'overlays': ['First', 42, 'Surviving'],
+          'textOverlayIds': [0, 2, 99],
+          'stickerOverlayIds': [1, 2],
+          'textColors': {'2': 0xff00ff00},
+          'textScales': {'2': 1.5},
+          'boldTextOverlayIds': [2],
+        }),
+      });
+      await tester.pumpWidget(const MaterialApp(home: Editor()));
+      await tester.pumpAndSettle();
+      final state = tester.state(find.byType(Editor)) as dynamic;
+      expect(state.overlays, ['First', 'Surviving']);
+      expect(state.textOverlayIds, {0, 1});
+      expect(state.stickerOverlayIds, isEmpty);
+      expect(state.textColors[1], const Color(0xff00ff00));
+      expect(state.textScales[1], 1.5);
+      expect(state.boldTextOverlayIds, {1});
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'damaged fields do not discard valid saved poster content',
     (tester) async {
       SharedPreferences.setMockInitialValues({

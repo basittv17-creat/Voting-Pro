@@ -111,7 +111,8 @@ class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(sideA ? widget.nameA : widget.nameB,
-            maxLines: 1, textDirection: TextDirection.rtl,
+            maxLines: 1, textDirection: RegExp(r'[\u0600-\u06FF]').hasMatch(sideA ? widget.nameA : widget.nameB)
+                ? TextDirection.rtl : TextDirection.ltr,
             textAlign: TextAlign.center,
             style: const TextStyle(fontFamily: 'NotoNastaliqUrdu',
               fontSize: 64, fontWeight: FontWeight.w900,

@@ -56,6 +56,48 @@ class _ProjectDirectoryProvider extends PathProviderPlatform {
 }
 
 void main() {
+  testWidgets('A missing photo recovers from backup without replacing text', (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync('voting-recovery-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final oldPathProvider = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _ProjectDirectoryProvider(root);
+    addTearDown(() => PathProviderPlatform.instance = oldPathProvider);
+    final previous = File('${root.path}/previous.png')
+      ..writeAsBytesSync(img.encodePng(img.Image(width: 32, height: 48)));
+    final currentB = File('${root.path}/current-b.png')
+      ..writeAsBytesSync(img.encodePng(img.Image(width: 48, height: 32)));
+    SharedPreferences.setMockInitialValues({
+      _projectKey: jsonEncode({
+        'imageA': '${root.path}/missing.png',
+        'imageB': currentB.path,
+        'overlays': ['Latest text'],
+        'textOverlayIds': [0],
+      }),
+      _backupKey: jsonEncode({
+        'imageA': previous.path,
+        'overlays': ['Previous text'],
+        'textOverlayIds': [0],
+      }),
+    });
+    await tester.runAsync(() async {
+      await tester.pumpWidget(const MaterialApp(home: Editor()));
+      final editor = tester.state(find.byType(Editor)) as dynamic;
+      await (editor.projectRestoreFuture as Future<void>).timeout(
+        const Duration(seconds: 5),
+      );
+    });
+    await tester.pumpAndSettle();
+    final editor = tester.state(find.byType(Editor)) as dynamic;
+    expect(editor.a.path, previous.path);
+    expect(editor.b.path, currentB.path);
+    expect(find.text('Latest text'), findsOneWidget);
+    expect(find.text('Previous text'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'rapid photo replacements clean staged files and retain one durable backup',
     (tester) async {

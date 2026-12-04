@@ -6,8 +6,54 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voting_pro/main.dart';
+import 'package:voting_pro/widgets/tagra_muqabala_dart_template.dart';
 
 void main() {
+  testWidgets('Edited side names survive switching dedicated templates', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'voting_pro_project_v1': jsonEncode({
+        'selectedReadyMadeTemplate': 'tagra_muqabla_blue_fire',
+        'aSideLabelText': 'Team Alpha',
+        'bSideLabelText': 'Team Beta',
+        'templateANameEdited': true,
+        'templateBNameEdited': true,
+        'templatePhotoScales': {'a': 2.0, 'b': 1.5},
+      }),
+    });
+    await tester.pumpWidget(const MaterialApp(home: Editor()));
+    await tester.pumpAndSettle();
+    final gallery = find.text('Templates');
+    await tester.ensureVisible(gallery);
+    await tester.tap(gallery);
+    await tester.pumpAndSettle();
+    final grid = find.byType(GridView);
+    final tile = find.descendant(
+      of: grid,
+      matching: find.text('Tagra Muqabala — Amethyst Inferno'),
+    );
+    final scrollable = find.descendant(
+      of: grid,
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(tile, 100, scrollable: scrollable);
+    await Scrollable.ensureVisible(tester.element(tile), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    final state = tester.state(find.byType(Editor)) as dynamic;
+    expect(state.aSideLabelText, 'Team Alpha');
+    expect(state.bSideLabelText, 'Team Beta');
+    final poster = tester.widget<TagraMuqabalaDartTemplate>(
+      find.byType(TagraMuqabalaDartTemplate),
+    );
+    expect(poster.initialScaleA, 2.0);
+    expect(poster.initialScaleB, 1.5);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('Only Neon VS Duel is excluded from ready-made templates', () {
     final editor = File('lib/main.dart').readAsStringSync();
 

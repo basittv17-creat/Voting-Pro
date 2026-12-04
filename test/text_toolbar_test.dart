@@ -10,6 +10,38 @@ import 'package:voting_pro/widgets/advanced_text_overlay.dart';
 import 'package:voting_pro/widgets/premium_text_editor_panel.dart';
 
 void main() {
+  testWidgets('Sticker deletion preserves chronological overlay undo', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'voting_pro_project_v1': jsonEncode({
+        'overlays': ['Vote', '★'],
+        'textOverlayIds': [0],
+        'stickerOverlayIds': [1],
+      }),
+    });
+    await tester.pumpWidget(const MaterialApp(home: Editor()));
+    await tester.pumpAndSettle();
+    final state = tester.state(find.byType(Editor)) as dynamic;
+    state.selectedTextIndex = 0;
+    state.zoomSelectedText(1.2);
+    state.selectedStickerIndex = 1;
+    state.deleteSelectedSticker();
+    expect(state.overlays, ['Vote']);
+    state.undoTextEdit();
+    expect(state.overlays, ['Vote', '★']);
+    expect(state.textScales[0], 1.2);
+    state.undoTextEdit();
+    expect(state.overlays, ['Vote', '★']);
+    expect(state.textScales[0], isNull);
+    state.redoTextEdit();
+    state.redoTextEdit();
+    expect(state.overlays, ['Vote']);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Text replaces the main toolbar in the same slot at 320 dp', (
     tester,
   ) async {

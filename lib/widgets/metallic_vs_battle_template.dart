@@ -129,7 +129,8 @@ class _MetallicVsBattleTemplateState extends State<MetallicVsBattleTemplate> {
               value,
               maxLines: 1,
               softWrap: false,
-              textDirection: TextDirection.rtl,
+              textDirection: RegExp(r'[\u0600-\u06FF]').hasMatch(value)
+                  ? TextDirection.rtl : TextDirection.ltr,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'NotoNastaliqUrdu',

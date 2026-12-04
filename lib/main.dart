@@ -743,9 +743,32 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         data[key] = <dynamic>[];
       }
     }
-    if (data['overlays'] is List) {
-      data['overlays'] =
-          (data['overlays'] as List).whereType<String>().toList();
+    // Keep the original indices until every indexed property is remapped.
+    final oldOverlays = _projectList(data['overlays']);
+    final indexMap = <int, int>{};
+    final validOverlays = <String>[];
+    for (var i = 0; i < oldOverlays.length; i++) {
+      final value = oldOverlays[i];
+      if (value is! String) continue;
+      indexMap[i] = validOverlays.length;
+      validOverlays.add(value);
+    }
+    if (data.containsKey('overlays')) data['overlays'] = validOverlays;
+    for (final key in listFields) {
+      if (key == 'overlays' || key == 'tagraStickerOverlays' ||
+          key == 'letterOverlays' || !data.containsKey(key)) continue;
+      final ids = <int>{};
+      for (final value in _projectList(data[key])) {
+        if (value is! num || !value.isFinite || value != value.roundToDouble()) continue;
+        final index = indexMap[value.toInt()];
+        if (index != null) ids.add(index);
+      }
+      data[key] = ids.toList();
+    }
+    final textIds = _projectList(data['textOverlayIds']).whereType<int>().toSet();
+    if (data['stickerOverlayIds'] is List) {
+      data['stickerOverlayIds'] = _projectList(data['stickerOverlayIds'])
+          .whereType<int>().where((id) => !textIds.contains(id)).toList();
     }
     const mapFields = [
       'textPositions', 'textScales', 'textFonts', 'textAlignments',
@@ -754,7 +777,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       'customFontPaths', 'textBgDesigns', 'textBgColors',
       'textBgOpacities', 'textBgPaddings', 'textBgRadii',
       'textBgBorders', 'textBgShadows', 'textColors',
-      'textGlowColors', 'textGlowStrengths', 'photoBackgrounds',
+      'textGlowColors', 'textGlowStrengths', 'textShadowStrengths', 'photoBackgrounds',
       'photoScales', 'photoOffsets', 'templatePhotoScales',
       'templatePhotoOffsets',
     ];
@@ -762,6 +785,16 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       if (data.containsKey(key) && data[key] is! Map) {
         data[key] = <String, dynamic>{};
       }
+      if (key.startsWith('photo') || key.startsWith('templatePhoto')) continue;
+      final map = data[key];
+      if (map is! Map) continue;
+      final remapped = <String, dynamic>{};
+      for (final entry in map.entries) {
+        final oldIndex = int.tryParse(entry.key.toString());
+        final index = indexMap[oldIndex];
+        if (index != null) remapped[index.toString()] = entry.value;
+      }
+      data[key] = remapped;
     }
     const stringFields = [
       'imageA', 'imageB', 'inlineOriginalA', 'inlineOriginalB',
@@ -1180,6 +1213,40 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           if (backupData != null) ..._browserPaths(backupData),
         });
       }
+      // Recover a missing photo from the previous snapshot without replacing
+      // the current text, template, or the other side's valid portrait.
+      if (backupData != null) {
+        for (final sideA in [true, false]) {
+          final suffix = sideA ? 'A' : 'B';
+          final sideKey = sideA ? 'a' : 'b';
+          final imageKey = 'image$suffix';
+          final originalKey = 'inlineOriginal$suffix';
+          final currentPath = _projectPath(data[imageKey]);
+          final backupPath = _projectPath(backupData[imageKey]);
+          if (currentPath == null || projectFile(currentPath).existsSync() ||
+              backupPath == null || !projectFile(backupPath).existsSync()) continue;
+          data[imageKey] = backupPath;
+          final original = _projectPath(backupData[originalKey]);
+          data[originalKey] = original != null && projectFile(original).existsSync()
+              ? original : null;
+          for (final key in ['photoBackgrounds', 'photoScales', 'photoOffsets',
+              'templatePhotoScales', 'templatePhotoOffsets']) {
+            final current = data[key];
+            final previous = backupData[key];
+            final values = current is Map
+                ? Map<String, dynamic>.from(current)
+                : <String, dynamic>{};
+            if (previous is Map && previous.containsKey(sideKey)) {
+              values[sideKey] = previous[sideKey];
+            } else {
+              values.remove(sideKey);
+            }
+            data[key] = values;
+          }
+          repairedFields = true;
+          shouldRewrite = true;
+        }
+      }
       if (_imagePaths(data).isNotEmpty ||
           (backupData != null && _imagePaths(backupData).isNotEmpty)) {
         await _cleanupOrphanedProjectFiles(data, backupData);
@@ -1551,6 +1618,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   }
 
   Future<void> restartProject() async {
+    if (_isRestartingProject || _isRestoringProject || busy) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1562,12 +1630,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || _isRestartingProject ||
+        _isRestoringProject || busy) return;
     final oldImages = <String>{
       ...[a, b, ..._inlineOriginalPhotos.values].whereType<File>().map((f) => f.path),
     };
     final oldBrowserPaths = <String>{};
-    _isRestartingProject = true;
+    super.setState(() => _isRestartingProject = true);
     _autoSaveTimer?.cancel();
     try {
       // Wait for autosaves and in-flight project file writes before cleanup.
@@ -1589,12 +1658,16 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         oldImages.addAll(_imagePaths(backup));
         if (kIsWeb) oldBrowserPaths.addAll(_browserPaths(backup));
       }
-      await prefs.remove(_projectBackupSaveKey);
+      if (prefs.containsKey(_projectBackupSaveKey) &&
+          !await prefs.remove(_projectBackupSaveKey)) {
+        throw StateError('Could not remove the backup project');
+      }
       if (!await prefs.remove(_projectSaveKey)) {
         throw StateError('Could not remove the saved project');
       }
     } catch (_) {
-      _isRestartingProject = false;
+      if (!mounted) return;
+      super.setState(() => _isRestartingProject = false);
       _scheduleProjectSave();
       msg('Could not restart. Your current poster is still open.');
       return;
@@ -2201,10 +2274,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           text,
           maxLines: 1,
           softWrap: false,
-          textDirection: TextDirection.rtl,
+          textDirection: _textInputDirection(text),
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontFamily: 'NotoNastaliqUrdu',
+            fontFamily: _hasArabicScript(text) ? 'NotoNastaliqUrdu' : 'RobotoLocal',
             fontSize: availableWidth * 0.26,
             height: 1.0,
             fontWeight: FontWeight.w900,
@@ -2611,10 +2684,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           value,
           maxLines: 1,
           softWrap: false,
-          textDirection: TextDirection.rtl,
+          textDirection: _textInputDirection(value),
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontFamily: 'NotoNastaliqUrdu',
+            fontFamily: _hasArabicScript(value) ? 'NotoNastaliqUrdu' : 'RobotoLocal',
             fontSize: availableWidth * 0.25,
             height: 1.0,
             fontWeight: FontWeight.w900,
@@ -2776,19 +2849,19 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     );
 
     final arena = TagraArena.fromId(templateKey);
-    final keepA = arena != null && (_templateANameEdited ||
-        (selectedReadyMadeTemplate == null && aSideLabelText != 'A SIDE'));
-    final keepB = arena != null && (_templateBNameEdited ||
-        (selectedReadyMadeTemplate == null && bSideLabelText != 'B SIDE'));
+    final keepA = _templateANameEdited ||
+        (selectedReadyMadeTemplate == null &&
+            !['', 'A SIDE', 'A SIDE NAME'].contains(aSideLabelText));
+    final keepB = _templateBNameEdited ||
+        (selectedReadyMadeTemplate == null &&
+            !['', 'B SIDE', 'B SIDE NAME'].contains(bSideLabelText));
     setState(() {
       _editorOptions = null;
       _photoPanel = null;
       _templateANameEdited = keepA;
       _templateBNameEdited = keepB;
-      _templatePhotoScales[true] = 1.0;
-      _templatePhotoScales[false] = 1.0;
-      _templatePhotoOffsets[true] = Offset.zero;
-      _templatePhotoOffsets[false] = Offset.zero;
+      // Preserve the independent crops when choosing a different template.
+      // TemplatePhotoViewport clamps the visible offsets to the new bounds.
       _selectedTemplatePhotoSideA = null;
       _clearCanvasSelection();
       showASideLabelDelete = false;
@@ -2815,12 +2888,16 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           final dartBattle = templateKey == 'dart_royal_emerald_battle';
           final dartTagra = templateKey == 'tagra_muqabla_blue_fire' ||
               templateKey == 'tagra_amethyst_inferno';
-          aSideLabelText = dartBattle
-              ? 'ٹیم اے'
-              : (dartTagra ? 'A SIDE NAME' : (neon ? 'رائے اویس' : 'اسد'));
-          bSideLabelText = dartBattle
-              ? 'ٹیم بی'
-              : (dartTagra ? 'B SIDE NAME' : (neon ? 'شہزاد بھٹی برانڈ' : 'رقیہ'));
+          if (!keepA) {
+            aSideLabelText = dartBattle
+                ? 'ٹیم اے'
+                : (dartTagra ? 'A SIDE NAME' : (neon ? 'رائے اویس' : 'اسد'));
+          }
+          if (!keepB) {
+            bSideLabelText = dartBattle
+                ? 'ٹیم بی'
+                : (dartTagra ? 'B SIDE NAME' : (neon ? 'شہزاد بھٹی برانڈ' : 'رقیہ'));
+          }
         } else {
           if (!keepA) aSideLabelText = '';
           if (!keepB) bSideLabelText = '';
@@ -3183,8 +3260,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 icon: Text(emoji, style: const TextStyle(fontSize: 25)),
                 tooltip: emoji,
                 onPressed: () {
-                  _textUndoHistory.clear();
-                  _textRedoHistory.clear();
+                  _rememberTextEdit();
                   setState(() {
                     _clearCanvasSelection();
                     overlays.add(emoji);
@@ -4713,10 +4789,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   void zoomSelectedSticker(double factor) {
     final index = selectedStickerIndex;
     if (index == null || index < 0 || index >= overlays.length || stickerOverlayIds.contains(index) == false) return;
-    // Text snapshots also contain shared overlay indices/scales. A sticker edit
-    // must not later be rolled back by an unrelated text Undo.
-    _textUndoHistory.clear();
-    _textRedoHistory.clear();
+    // Text and emoji share the same indexed overlay history.
+    _rememberTextEdit();
     setState(() {
       textScales[index] = ((textScales[index] ?? 1.0) * factor).clamp(0.4, 4.0).toDouble();
     });
@@ -4881,8 +4955,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       return;
     }
 
-    _textUndoHistory.clear();
-    _textRedoHistory.clear();
+    _rememberTextEdit();
     setState(() {
       _textSelectionRevision++;
       overlays.removeAt(index);
@@ -6437,10 +6510,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       setState(() {
         if (sideA) {
           aSideLabelText = result;
-          if (selectedReadyMadeTemplate != null) _templateANameEdited = true;
+          _templateANameEdited = true;
         } else {
           bSideLabelText = result;
-          if (selectedReadyMadeTemplate != null) _templateBNameEdited = true;
+          _templateBNameEdited = true;
         }
       });
     }
@@ -6708,13 +6781,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: _mainRemoverSide == null &&
+    canPop: !_isRestartingProject && _mainRemoverSide == null &&
         _editorOptions == null &&
         !showTextTools &&
         _photoToolsSide == null &&
         _templatePhotoBackgroundSide == null,
     onPopInvokedWithResult: (didPop, _) {
-      if (didPop) return;
+      if (didPop || _isRestartingProject) return;
       if (_mainRemoverSide != null) {
         setState(_closeMainRemover);
       } else if (_photoToolsSide != null) {
@@ -6738,7 +6811,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     child: ExcludeFocus(
       excluding: _isRestoringProject,
       child: AbsorbPointer(
-        absorbing: _isRestoringProject || isExportingPoster,
+        absorbing: _isRestoringProject || _isRestartingProject || isExportingPoster,
         child: Scaffold(
     key: _editorScaffoldKey,
     endDrawer: _buildSettingsDrawer(),
@@ -7256,12 +7329,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 onScaleStart: (details) {
                   // Gesture start cannot steal selection from another text.
                   if (_textOwnsCanvasGestures && selectedTextIndex != index) return;
-                  if (isText) {
-                    _rememberTextEdit();
-                  } else {
-                    _textUndoHistory.clear();
-                    _textRedoHistory.clear();
-                  }
+                  _rememberTextEdit();
                   setState(() {
                     if (isText) {
                       _selectCanvasObject(textIndex: index);
@@ -7838,8 +7906,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                   _clearCanvasSelection();
                   _photoPanel = null;
                   selectedReadyMadeTemplate = null;
-                  _templateANameEdited = false;
-                  _templateBNameEdited = false;
                   canvasRatio = 4 / 3;
                   frameWidth = 3;
                   frameColor = gold;
