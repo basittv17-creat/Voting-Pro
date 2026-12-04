@@ -76,6 +76,9 @@ class TagraArenaPoster extends StatelessWidget {
                   background: photoBackgroundBuilder?.call(side),
                   scale: scales[side] ?? 1,
                   offset: offsets[side] ?? Offset.zero,
+                  photoInsets: round
+                      ? const EdgeInsets.fromLTRB(68, 65, 66, 66)
+                      : const EdgeInsets.fromLTRB(32, 23, 31, 23),
                   minScale: 1,
                   maxScale: 7,
                   semanticLabel: urdu

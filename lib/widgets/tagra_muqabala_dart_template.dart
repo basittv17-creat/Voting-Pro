@@ -103,6 +103,10 @@ class _TagraMuqabalaDartTemplateState
       key: ValueKey('tagra-photo-' + (sideA ? 'A' : 'B')),
       file: file,
       borderRadius: BorderRadius.circular(18),
+      // Clear of the crests and central VS emblem.
+      photoInsets: sideA
+          ? const EdgeInsets.fromLTRB(12, 125, 90, 15)
+          : const EdgeInsets.fromLTRB(90, 125, 12, 15),
       background: widget.photoBackgroundBuilder?.call(sideA) ??
           const ColoredBox(color: Color(0xff171c27)),
       scale: sideA ? _scaleA : _scaleB,

@@ -2505,6 +2505,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             ),
             scale: _templatePhotoScales[sideA] ?? 1.0,
             offset: _templatePhotoOffsets[sideA] ?? Offset.zero,
+            // Clear rectangle measured from the original PNG alpha channel.
+            photoInsets: EdgeInsets.fromLTRB(
+              w * (sideA ? 48 : 72) / 1447,
+              h * (sideA ? 123 : 120) / 1087,
+              w * (sideA ? 75 : 60) / 1447,
+              h * (sideA ? 94 : 82) / 1087,
+            ),
             minScale: 0.8,
             maxScale: 8,
             interactive: false,
@@ -2719,6 +2726,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             ),
             scale: _templatePhotoScales[sideA] ?? 1.0,
             offset: _templatePhotoOffsets[sideA] ?? Offset.zero,
+            // Keep portraits clear of the opaque crown and frame.
+            photoInsets: EdgeInsets.fromLTRB(
+              w * (sideA ? 29 : 35) / 1448,
+              h * 143 / 1086,
+              w * (sideA ? 40 : 31) / 1448,
+              h * (sideA ? 74 : 75) / 1086,
+            ),
             minScale: 0.8,
             maxScale: 8,
             interactive: false,
@@ -6242,6 +6256,17 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     _clearCanvasSelection();
   });
 
+  void _fitWholePhoto(bool sideA) {
+    setState(() {
+      _photoScales[sideA] = 1.0;
+      _photoOffsets[sideA] = Offset.zero;
+      _photoStartScales[sideA] = 1.0;
+      _templatePhotoScales[sideA] = 1.0;
+      _templatePhotoOffsets[sideA] = Offset.zero;
+      _templatePhotoStartScales[sideA] = 1.0;
+    });
+  }
+
   void _zoomPhoto(bool sideA, double factor) {
     final current = _photoScales[sideA] ?? 1;
     setState(() {
@@ -6289,6 +6314,12 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                     'Zoom Out',
                     scale <= 1 ? null : () => _zoomPhoto(sideA, 1 / 1.1),
                     width: 58,
+                  ),
+                  _textToolbarButton(
+                    Icons.fit_screen,
+                    'Fit Photo',
+                    () => _fitWholePhoto(sideA),
+                    width: 64,
                   ),
                   _textToolbarButton(
                     Icons.content_cut,
@@ -6623,6 +6654,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               file: file,
               scale: _photoScales[sideA] ?? 1.0,
               offset: _photoOffsets[sideA] ?? Offset.zero,
+              // Reserve the name strip instead of hiding photo pixels behind it.
+              photoInsets: EdgeInsets.fromLTRB(4, 4, 4, label == null ? 4 : 46),
               minScale: 1.0,
               maxScale: 5.0,
               filterQuality: FilterQuality.medium,
@@ -7902,6 +7935,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 tool('B BG', 'Backgrounds', () => _openTemplatePhotoBackgrounds(false)),
                 tool('🎨', 'Templates', readyMadeTemplatesTool),
                 tool('✂', 'BG Remover', openBackgroundRemover),
+                tool('↔', 'Fit Photo A', () => _fitWholePhoto(true)),
+                tool('↔', 'Fit Photo B', () => _fitWholePhoto(false)),
                 tool('↩', 'Classic Editor', () => setState(() {
                   _clearCanvasSelection();
                   _photoPanel = null;

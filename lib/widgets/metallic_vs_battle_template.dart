@@ -79,6 +79,9 @@ class _MetallicVsBattleTemplateState extends State<MetallicVsBattleTemplate> {
           const ColoredBox(color: Color(0x00000000)),
       scale: sideA ? _scaleA : _scaleB,
       offset: sideA ? _offsetA : _offsetB,
+      photoInsets: sideA
+          ? const EdgeInsets.fromLTRB(20, 35, 19, 35)
+          : const EdgeInsets.fromLTRB(26, 29, 24, 29),
       minScale: 0.65,
       maxScale: 7,
       onTap: widget.preview || widget.isExporting

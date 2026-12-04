@@ -66,6 +66,10 @@ class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
     final file = widget.preview ? null : (sideA ? widget.photoA : widget.photoB);
     return TemplatePhotoViewport(
       borderRadius: BorderRadius.circular(74),
+      // Clear of the central shield and corner badges.
+      photoInsets: sideA
+          ? const EdgeInsets.fromLTRB(25, 55, 120, 20)
+          : const EdgeInsets.fromLTRB(120, 55, 25, 20),
       file: file,
       background: widget.photoBackgroundBuilder?.call(sideA) ??
           const ColoredBox(color: Colors.black),
@@ -136,7 +140,9 @@ class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
             const CustomPaint(painter: _DartVersusFramePainter(backgroundOnly: true)),
             Positioned(left: 88, top: 148, width: 545, height: 586, child: photo(true)),
             Positioned(left: 815, top: 148, width: 545, height: 586, child: photo(false)),
-            const CustomPaint(painter: _DartVersusFramePainter(foregroundOnly: true)),
+            const IgnorePointer(
+              child: CustomPaint(painter: _DartVersusFramePainter(foregroundOnly: true)),
+            ),
             if (!widget.preview) ...[
               Positioned(left: 75, top: 842, width: 555, height: 120, child: name(true)),
               Positioned(left: 818, top: 842, width: 555, height: 120, child: name(false)),

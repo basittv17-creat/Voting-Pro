@@ -90,6 +90,56 @@ void main() {
         const Size(200, 120));
     expect(tester.takeException(), isNull);
   });
+  testWidgets('unzoomed images use the unobstructed aperture', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('photo-safe-fit-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+
+    for (final size in [
+      const Size(60, 200),
+      const Size(200, 60),
+      const Size(100, 100),
+    ]) {
+      final file = File('${directory.path}/${size.width}-${size.height}.png')
+        ..writeAsBytesSync(
+          img.encodePng(
+            img.Image(width: size.width.toInt(), height: size.height.toInt()),
+          ),
+        );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: 240,
+              height: 220,
+              child: TemplatePhotoViewport(
+                file: file,
+                photoInsets: const EdgeInsets.fromLTRB(20, 30, 40, 50),
+                offset: const Offset(100, -100),
+                interactive: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final viewport = tester.getRect(find.byType(TemplatePhotoViewport));
+      final image = find.byType(Image);
+      expect(tester.widget<Image>(image).fit, BoxFit.contain);
+      expect(
+        tester.getRect(image),
+        Rect.fromLTWH(viewport.left + 20, viewport.top + 30, 180, 140),
+      );
+      final fitted = PhotoViewportGeometry.fittedImageSize(
+        size,
+        const Size(180, 140),
+      );
+      expect(fitted.width, lessThanOrEqualTo(180));
+      expect(fitted.height, lessThanOrEqualTo(140));
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('extreme aspect ratios never allow panning through empty space', () {
     const viewport = Size(320, 180);
     final offset = PhotoViewportGeometry.clampOffset(

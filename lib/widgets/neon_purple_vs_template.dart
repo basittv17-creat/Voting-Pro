@@ -82,6 +82,9 @@ class _NeonPurpleVsTemplateState extends State<NeonPurpleVsTemplate> {
           const ColoredBox(color: Color(0xFF171923)),
       scale: sideA ? _scaleA : _scaleB,
       offset: sideA ? _offsetA : _offsetB,
+      photoInsets: sideA
+          ? const EdgeInsets.fromLTRB(23, 20, 24, 34)
+          : const EdgeInsets.fromLTRB(65, 20, 2, 34),
       minScale: 0.65,
       maxScale: 7,
       onTap: widget.preview || widget.isExporting

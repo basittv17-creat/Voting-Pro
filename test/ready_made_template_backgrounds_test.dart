@@ -161,6 +161,14 @@ void main() {
           findsNWidgets(2),
           reason: '$template must use the shared full-image photo viewport',
         );
+        for (final viewport in tester.widgetList<TemplatePhotoViewport>(
+          find.byType(TemplatePhotoViewport),
+        )) {
+          expect(viewport.photoInsets.horizontal, greaterThan(0));
+          expect(viewport.photoInsets.vertical, greaterThan(0));
+          expect(viewport.scale, 1.0);
+          expect(viewport.offset, Offset.zero);
+        }
         for (final side in ['A', 'B']) {
           final background = find.byKey(
             ValueKey('template-photo-background-$side'),

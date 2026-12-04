@@ -56,6 +56,7 @@ class TemplatePhotoViewport extends StatefulWidget {
     this.minScale = 0.65,
     this.maxScale = 7,
     this.borderRadius = BorderRadius.zero,
+    this.photoInsets = EdgeInsets.zero,
     this.placeholder,
     this.onTap,
     this.onSelected,
@@ -74,6 +75,8 @@ class TemplatePhotoViewport extends StatefulWidget {
   final double minScale;
   final double maxScale;
   final BorderRadius borderRadius;
+  /// Unobstructed photo area inside the decorative aperture.
+  final EdgeInsets photoInsets;
   final Widget? placeholder;
   final VoidCallback? onTap;
   final VoidCallback? onSelected;
@@ -201,7 +204,11 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final viewport = constraints.biggest;
+      final aperture = constraints.biggest;
+      final apertureRect = Offset.zero & aperture;
+      final insetRect = widget.photoInsets.deflateRect(apertureRect);
+      final photoRect = insetRect.isEmpty ? apertureRect : insetRect;
+      final viewport = photoRect.size;
       final scale = _scale(_localScale);
       final source = _sourceSize ?? viewport;
       final visibleOffset = widget.file == null
@@ -215,12 +222,15 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
 
       Widget content = ClipRRect(
         borderRadius: widget.borderRadius,
-        child: Stack(
+        clipBehavior: Clip.hardEdge,
+        child: ClipRect(
+          child: Stack(
           fit: StackFit.expand,
           children: [
             if (widget.background != null) Positioned.fill(child: widget.background!),
             if (widget.file != null)
-              ClipRect(
+              Positioned.fromRect(
+                rect: photoRect,
                 child: Transform.translate(
                   offset: visibleOffset,
                   child: Transform.scale(
@@ -233,6 +243,7 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
             else if (widget.placeholder != null)
               Positioned.fill(child: widget.placeholder!),
           ],
+          ),
         ),
       );
 
@@ -245,7 +256,7 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
           onScaleStart: canTransform ? (details) {
             _startScale = scale;
             _startOffset = visibleOffset;
-            _startFocalPoint = details.localFocalPoint;
+            _startFocalPoint = details.localFocalPoint - photoRect.topLeft;
             widget.onSelected?.call();
           } : null,
           onScaleUpdate: canTransform ? (details) {
@@ -255,7 +266,7 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
               startScale: _startScale,
               startOffset: _startOffset,
               startFocalPoint: _startFocalPoint,
-              currentFocalPoint: details.localFocalPoint,
+              currentFocalPoint: details.localFocalPoint - photoRect.topLeft,
               nextScale: nextScale,
             );
             final nextOffset = PhotoViewportGeometry.clampOffset(
