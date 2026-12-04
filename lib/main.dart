@@ -3738,6 +3738,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     });
   }
 
+  Offset _defaultOverlayPosition(int index) =>
+      Offset(10 + (index % 4) * 35.0, 12 + (index % 3) * 38.0);
+
   void duplicateSelectedText() {
     final index = _activeTextIndex;
     if (index == null) return;
@@ -3747,7 +3750,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       overlays.add(overlays[index]);
       textOverlayIds.add(next);
       textPositions[next] = (textPositions[index] ??
-          Offset(10 + (index % 4) * 35.0, 12 + (index % 3) * 38.0)) +
+          _defaultOverlayPosition(index)) +
           const Offset(24, 24);
       textScales[next] = textScales[index] ?? 1.0;
       if (textFonts.containsKey(index)) textFonts[next] = textFonts[index]!;
@@ -4423,7 +4426,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     var saturation = hsv.saturation;
     var value = hsv.value;
 
-    _rememberTextEdit();
+    var historyRecorded = false;
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -4431,6 +4434,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           final color = HSVColor.fromAHSV(1, hue, saturation, value).toColor();
           void updateColor() {
             final next = HSVColor.fromAHSV(1, hue, saturation, value).toColor();
+            if (!mounted || next == (textColors[index] ?? Colors.white)) return;
+            if (!historyRecorded) {
+              _rememberTextEdit();
+              historyRecorded = true;
+            }
             setState(() => textColors[index] = next);
           }
 
@@ -4881,8 +4889,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       for (var i = 0; i < overlays.length; i++) {
         final sourceIndex = i < index ? i : i + 1;
 
-        if (oldPositions.containsKey(sourceIndex)) {
-          textPositions[i] = oldPositions[sourceIndex]!;
+        if (oldPositions[sourceIndex] case final position?) {
+          textPositions[i] = position;
+        } else if (i != sourceIndex) {
+          // Keep the old implicit position when a surviving layer is reindexed.
+          textPositions[i] = _defaultOverlayPosition(sourceIndex);
         }
         if (oldScales.containsKey(sourceIndex)) {
           textScales[i] = oldScales[sourceIndex]!;
@@ -5031,8 +5042,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
       for (var i = 0; i < overlays.length; i++) {
         final sourceIndex = i < index ? i : i + 1;
-        if (oldPositions.containsKey(sourceIndex)) {
-          textPositions[i] = oldPositions[sourceIndex]!;
+        if (oldPositions[sourceIndex] case final position?) {
+          textPositions[i] = position;
+        } else if (i != sourceIndex) {
+          // Keep the old implicit position when a surviving layer is reindexed.
+          textPositions[i] = _defaultOverlayPosition(sourceIndex);
         }
         if (oldScales.containsKey(sourceIndex)) {
           textScales[i] = oldScales[sourceIndex]!;
@@ -7347,7 +7361,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             final isSticker = stickerOverlayIds.contains(index);
             final isSelectedSticker = !isExportingPoster && isSticker && selectedStickerIndex == index;
             final position = textPositions[index] ??
-                Offset(10 + (index % 4) * 35.0, 12 + (index % 3) * 38.0);
+                _defaultOverlayPosition(index);
             final scale = (textScales[index] ?? 1.0).clamp(0.4, 4.0);
             // Enlarge the hit target without changing the painted text position.
             final textTouchInset = isText ? 15.0 : 0.0;
@@ -7401,7 +7415,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                       _selectCanvasObject(stickerIndex: index);
                     }
                     textGestureStartPosition = textPositions[index] ??
-                        Offset(10 + (index % 4) * 35.0, 12 + (index % 3) * 38.0);
+                        _defaultOverlayPosition(index);
                     final overlayBox = placementContext?.findRenderObject();
                     final canvas = overlayBox is RenderBox ? overlayBox.parent : null;
                     if (overlayBox is RenderBox && canvas is RenderBox) {
