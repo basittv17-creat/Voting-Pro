@@ -271,6 +271,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   final Set<Future<void>> _inFlightProjectOperations = {};
 
   final picker = ImagePicker();
+  final _photoPickRevisions = <bool, int>{};
   final shot = ScreenshotController();
   final _posterCaptureKey = GlobalKey();
   bool _showPosterGuides = false;
@@ -2038,8 +2039,17 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     bool Function()? isCurrent,
     bool keepRemoverOpen = false,
   }) async {
+    if (!mounted || _isRestartingProject || !(isCurrent?.call() ?? true)) {
+      return;
+    }
+    // A delayed gallery result must not overwrite a newer choice for this side.
+    final revision = (_photoPickRevisions[sideA] ?? 0) + 1;
+    _photoPickRevisions[sideA] = revision;
     bool canApply() =>
-        mounted && !_isRestartingProject && (isCurrent?.call() ?? true);
+        mounted &&
+        !_isRestartingProject &&
+        _photoPickRevisions[sideA] == revision &&
+        (isCurrent?.call() ?? true);
     try {
       final x = await picker.pickImage(
         source: ImageSource.gallery,
@@ -4420,28 +4430,19 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   static final _textColorPalette = _buildTextColorPalette();
 
   Future<void> _openCustomTextColor(int index) async {
+    final revision = _textSelectionRevision;
     final initial = textColors[index] ?? Colors.white;
     final hsv = HSVColor.fromColor(initial);
     var hue = hsv.hue;
     var saturation = hsv.saturation;
     var value = hsv.value;
 
-    var historyRecorded = false;
-    await showDialog<void>(
+    final selected = await showDialog<Color>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, dialogSetState) {
-          final color = HSVColor.fromAHSV(1, hue, saturation, value).toColor();
-          void updateColor() {
-            final next = HSVColor.fromAHSV(1, hue, saturation, value).toColor();
-            if (!mounted || next == (textColors[index] ?? Colors.white)) return;
-            if (!historyRecorded) {
-              _rememberTextEdit();
-              historyRecorded = true;
-            }
-            setState(() => textColors[index] = next);
-          }
-
+          final color =
+              HSVColor.fromAHSV(hsv.alpha, hue, saturation, value).toColor();
           return AlertDialog(
             backgroundColor: const Color(0xFF101827),
             title: Text(
@@ -4469,10 +4470,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                     min: 0,
                     max: 360,
                     activeColor: color,
-                    onChanged: (v) {
-                      dialogSetState(() => hue = v);
-                      updateColor();
-                    },
+                    onChanged: (v) => dialogSetState(() => hue = v),
                   ),
                   Text('${AppLanguage.tr('Saturation')}: ${(saturation * 100).round()}%',
                       style: const TextStyle(color: Colors.white)),
@@ -4481,10 +4479,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                     min: 0,
                     max: 1,
                     activeColor: color,
-                    onChanged: (v) {
-                      dialogSetState(() => saturation = v);
-                      updateColor();
-                    },
+                    onChanged: (v) => dialogSetState(() => saturation = v),
                   ),
                   Text('${AppLanguage.tr('Brightness')}: ${(value * 100).round()}%',
                       style: const TextStyle(color: Colors.white)),
@@ -4493,10 +4488,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                     min: 0,
                     max: 1,
                     activeColor: color,
-                    onChanged: (v) {
-                      dialogSetState(() => value = v);
-                      updateColor();
-                    },
+                    onChanged: (v) => dialogSetState(() => value = v),
                   ),
                 ],
               ),
@@ -4504,6 +4496,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialogContext),
+                child: Text(AppLanguage.tr('Cancel')),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, color),
                 child: Text(AppLanguage.tr('Done')),
               ),
             ],
@@ -4511,6 +4507,15 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         },
       ),
     );
+    if (!mounted ||
+        selected == null ||
+        _textSelectionRevision != revision ||
+        _selectedTextForEditing != index ||
+        selected == initial) {
+      return;
+    }
+    _rememberTextEdit();
+    setState(() => textColors[index] = selected);
   }
 
   Widget _textColorOptions(int index) {

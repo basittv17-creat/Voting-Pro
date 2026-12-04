@@ -71,8 +71,7 @@ void main() {
   }
 
   testWidgets(
-      'Opening Custom Color without editing preserves redo; a drag is one edit',
-      (
+      'Custom Color dismissals preserve redo; Done applies a single edit', (
     tester,
   ) async {
     const heading = 'Color sample';
@@ -106,11 +105,22 @@ void main() {
     expect(foreground(), original);
 
     Future<void> openColor() async {
-      editor.chooseTextColor();
-      await tester.pumpAndSettle();
+      if (find.byTooltip('Custom').evaluate().isEmpty) {
+        editor.chooseTextColor();
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.byTooltip('Custom'));
       await tester.pumpAndSettle();
       expect(find.text('Custom Color'), findsOneWidget);
+    }
+
+    Future<void> selectBrightness(double value) async {
+      final sliders = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(Slider),
+      );
+      tester.widget<Slider>(sliders.last).onChanged!(value);
+      await tester.pumpAndSettle();
     }
 
     Future<void> done() async {
@@ -127,21 +137,30 @@ void main() {
 
     editor.undoTextEdit();
     await tester.pumpAndSettle();
-    expect(foreground(), original);
-    if (find.byTooltip('Custom').evaluate().isEmpty) {
+    for (final dismiss in ['Cancel', 'Back', 'outside']) {
       await openColor();
-    } else {
-      await tester.tap(find.byTooltip('Custom'));
+      await selectBrightness(.25);
+      if (dismiss == 'Cancel') {
+        await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      } else if (dismiss == 'Back') {
+        await tester.binding.handlePopRoute();
+      } else {
+        await tester.tapAt(const Offset(5, 5));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Custom Color'), findsNothing);
+      expect(foreground(), original);
+      editor.redoTextEdit();
+      await tester.pumpAndSettle();
+      expect(foreground(), Colors.white, reason: '$dismiss preserves redo');
+      editor.undoTextEdit();
       await tester.pumpAndSettle();
     }
-    final sliders = find.descendant(
-      of: find.byType(AlertDialog),
-      matching: find.byType(Slider),
-    );
-    tester.widget<Slider>(sliders.last).onChanged!(.25);
-    await tester.pumpAndSettle();
-    tester.widget<Slider>(sliders.last).onChanged!(.5);
-    await tester.pumpAndSettle();
+
+    await openColor();
+    await selectBrightness(.25);
+    await selectBrightness(.5);
+    expect(foreground(), original, reason: 'Only Done changes the poster');
     await done();
     final changed = foreground();
     expect(changed, isNot(original));

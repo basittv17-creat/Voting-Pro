@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -14,6 +15,7 @@ import 'package:voting_pro/main.dart';
 
 class _Gallery extends ImagePickerPlatform {
   XFile? nextImage;
+  Future<XFile?>? pendingImage;
 
   @override
   Future<XFile?> getImageFromSource({
@@ -21,7 +23,7 @@ class _Gallery extends ImagePickerPlatform {
     ImagePickerOptions options = const ImagePickerOptions(),
   }) async {
     expect(source, ImageSource.gallery);
-    return nextImage;
+    return pendingImage ?? Future.value(nextImage);
   }
 }
 
@@ -203,6 +205,49 @@ void main() {
         await tester.pumpAndSettle();
       }
     }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'An earlier gallery request cannot overwrite a newer choice for the same side',
+      (
+    tester,
+  ) async {
+    final directory = Directory.systemTemp.createTempSync('voting-picker-');
+    final originalPicker = ImagePickerPlatform.instance;
+    final originalDirectories = PathProviderPlatform.instance;
+    final gallery = _Gallery();
+    ImagePickerPlatform.instance = gallery;
+    PathProviderPlatform.instance = _TestProjectDirectory(directory);
+    addTearDown(() {
+      ImagePickerPlatform.instance = originalPicker;
+      PathProviderPlatform.instance = originalDirectories;
+      directory.deleteSync(recursive: true);
+    });
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const MaterialApp(home: Editor()));
+    await tester.pumpAndSettle();
+    final dynamic editor = tester.state(find.byType(Editor));
+
+    final stale = File('${directory.path}/stale.png')
+      ..writeAsBytesSync(img.encodePng(img.Image(width: 12, height: 10)));
+    final latest = File('${directory.path}/latest.png')
+      ..writeAsBytesSync(img.encodePng(img.Image(width: 18, height: 10)));
+    await tester.runAsync(() async {
+      final slow = Completer<XFile?>();
+      gallery.pendingImage = slow.future;
+      final earlier = editor.pick(true) as Future<void>;
+      gallery.pendingImage = null;
+      gallery.nextImage = XFile(latest.path);
+      await (editor.pick(true) as Future<void>);
+      final kept = (editor.a as File).path;
+
+      slow.complete(XFile(stale.path));
+      await earlier;
+      expect((editor.a as File).path, kept);
+    });
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
