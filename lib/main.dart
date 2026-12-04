@@ -5266,6 +5266,61 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     });
   }
 
+  Widget _buildTagraDeleteHandle() {
+    final index = selectedTagraStickerIndex;
+    if (index == null || index < 0 || index >= tagraStickerOverlays.length) {
+      return const SizedBox.shrink();
+    }
+    final sticker = tagraStickerOverlays[index];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final canvas = Offset.zero & constraints.biggest;
+        final side = 140 * sticker.scale;
+        final visible = (sticker.position & Size.square(side)).intersect(canvas);
+        const targetSize = 44.0;
+        if (visible.isEmpty ||
+            canvas.width < targetSize ||
+            canvas.height < targetSize) {
+          return const SizedBox.shrink();
+        }
+
+        // Scale the art, not the touch target. Keep the control on the canvas
+        // even when the selected sticker extends past one of its edges.
+        final x = (visible.right - targetSize).clamp(
+          0.0,
+          canvas.width - targetSize,
+        ).toDouble();
+        final y = visible.top.clamp(0.0, canvas.height - targetSize).toDouble();
+        return Stack(
+          children: [
+            Positioned(
+              left: x,
+              top: y,
+              width: targetSize,
+              height: targetSize,
+              child: IconButton(
+                key: const ValueKey('delete-tagra-sticker'),
+                onPressed: deleteSelectedTagraSticker,
+                tooltip: AppLanguage.tr('Delete Tagra sticker'),
+                padding: EdgeInsets.zero,
+                icon: const SizedBox.square(
+                  dimension: 26,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.red,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.delete, color: Colors.white, size: 17),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   void openLetterStyleGallery(bool sideA) {
     final options = sideA ? _EditorOptions.aStyle : _EditorOptions.bStyle;
     if (_editorOptions == options) {
@@ -6862,6 +6917,21 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           textDirection: AppLanguage.direction,
         ),
       ),
+    if (!_isRestoringProject && !_projectReadyForSave)
+      Semantics(
+        liveRegion: true,
+        child: ListTile(
+          dense: true,
+          title: Text(
+            AppLanguage.tr('Autosave is off. Export your poster before leaving.'),
+            textDirection: AppLanguage.direction,
+          ),
+          trailing: TextButton(
+            onPressed: busy ? null : restartProject,
+            child: Text(AppLanguage.tr('Restart')),
+          ),
+        ),
+      ),
     Padding(padding: const EdgeInsets.all(14), child: Column(children: [
       Row(children: [
         const Icon(Icons.workspace_premium, color: gold, size: 34),
@@ -7225,29 +7295,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                               decoration: BoxDecoration(
                                 border: Border.all(color: gold, width: 2),
                                 borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (selected)
-                        Positioned(
-                          right: 0,
-                          top: 0,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: deleteSelectedTagraSticker,
-                            child: Container(
-                              width: 28,
-                              height: 28,
-                              alignment: Alignment.center,
-                              decoration: const BoxDecoration(
-                                color: Colors.red,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.close,
-                                color: Colors.white,
-                                size: 18,
                               ),
                             ),
                           ),
@@ -7859,6 +7906,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 ],
               ),
             ),
+          if (selectedReadyMadeTemplate == null &&
+              !isExportingPoster &&
+              selectedTagraStickerIndex != null)
+            Positioned.fill(child: _buildTagraDeleteHandle()),
           if (selectedReadyMadeTemplate != null)
             Positioned.fill(child: _buildReadyMadeTemplateArtwork()),
         ]),

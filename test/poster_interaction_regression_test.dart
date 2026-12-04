@@ -17,22 +17,28 @@ void main() {
     final source = File('test/goldens/premium_vs_artwork.png');
     for (final template in <Widget>[
       DartVersusBattleTemplate(
-          photoA: source,
-          photoB: source,
-          nameA: 'A',
-          nameB: 'B',
-          onPickPhoto: (_) {},
-          onEditName: (_) {}),
+        photoA: source,
+        photoB: source,
+        nameA: 'A',
+        nameB: 'B',
+        onPickPhoto: (_) {},
+        onEditName: (_) {},
+      ),
       MetallicVsBattleTemplate(
-          photoA: source,
-          photoB: source,
-          nameA: 'A',
-          nameB: 'B',
-          onPickPhoto: (_) {},
-          onEditName: (_) {}),
+        photoA: source,
+        photoB: source,
+        nameA: 'A',
+        nameB: 'B',
+        onPickPhoto: (_) {},
+        onEditName: (_) {},
+      ),
       for (final arena in TagraArena.values)
         TagraArenaPoster(
-            arena: arena, urdu: false, photoA: source, photoB: source),
+          arena: arena,
+          urdu: false,
+          photoA: source,
+          photoB: source,
+        ),
     ]) {
       await tester.pumpWidget(MaterialApp(home: template));
       final photos = tester
@@ -43,8 +49,9 @@ void main() {
     }
   });
 
-  testWidgets('An enlarged Tagra sticker only intercepts taps on its artwork',
-      (tester) async {
+  testWidgets('An enlarged Tagra sticker only intercepts taps on its artwork', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'voting_pro_project_v1': jsonEncode({
         'letterOverlays': [
@@ -52,7 +59,7 @@ void main() {
             'asset': 'assets/b_letter_styles/B_Style_01.png',
             'sideA': false,
             'position': [200, 100],
-            'scale': 1.0
+            'scale': 1.0,
           },
         ],
         'tagraStickerOverlays': [
@@ -60,7 +67,7 @@ void main() {
             'asset':
                 'assets/tagra_muqabla_stickers/Tagra_Muqabla_01_Royal_Gold.png',
             'position': [50, 80],
-            'scale': 2.0
+            'scale': 2.0,
           },
         ],
         'showVs': false,
@@ -85,5 +92,70 @@ void main() {
     await tester.pumpAndSettle();
     expect(editor.selectedTagraStickerIndex, isNull);
     expect(editor.selectedLetterOverlayIndex, 0);
+  });
+
+  testWidgets('A small Tagra sticker has a full-size corner delete control', (
+    tester,
+  ) async {
+    const key = 'voting_pro_project_v1';
+    const first =
+        'assets/tagra_muqabla_stickers/Tagra_Muqabla_01_Royal_Gold.png';
+    const second =
+        'assets/tagra_muqabla_stickers/Tagra_Muqabla_02_Comic_Burst.png';
+    SharedPreferences.setMockInitialValues({
+      key: jsonEncode({
+        'tagraStickerOverlays': [
+          {
+            'asset': first,
+            'position': [50, 80],
+            'scale': 0.2,
+          },
+          {
+            'asset': second,
+            'position': [180, 90],
+            'scale': 1.0,
+          },
+        ],
+        'showVs': false,
+      }),
+    });
+    await tester.pumpWidget(const MaterialApp(home: Editor()));
+    await tester.pumpAndSettle();
+    final delete = find.byKey(const ValueKey('delete-tagra-sticker'));
+    final firstSticker = find.byKey(const ValueKey('tagra-sticker-0'));
+    expect(delete, findsNothing);
+    // The same painted point used by the enlarged-sticker hit-test.
+    await tester.tapAt(
+      tester.getTopLeft(firstSticker) + const Offset(18.5, 6.5),
+    );
+    await tester.pumpAndSettle();
+    expect(delete, findsOneWidget);
+    expect(tester.getSize(delete), const Size.square(44));
+    await tester.tap(delete);
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+
+    final remaining = tester.widgetList<TagraStickerArtwork>(
+      find.byType(TagraStickerArtwork),
+    );
+    expect(remaining.map((sticker) => sticker.stickerId), [second]);
+    expect(delete, findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    final saved = jsonDecode(prefs.getString(key)!) as Map<String, dynamic>;
+    expect(
+      (saved['tagraStickerOverlays'] as List).map((item) => item['asset']),
+      [second],
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const MaterialApp(home: Editor()));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widgetList<TagraStickerArtwork>(find.byType(TagraStickerArtwork))
+          .map((sticker) => sticker.stickerId),
+      [second],
+    );
+    expect(delete, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

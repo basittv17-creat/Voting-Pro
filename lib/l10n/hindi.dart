@@ -335,6 +335,9 @@ const hindiStrings = <String, String>{
   "Historic fortress": "ऐतिहासिक किला",
   "Purple neon tunnel": "बैंगनी नीऑन सुरंग",
   "Leaving or switching pictures will discard the current cutout and its Undo history. Use Apply Cutout to save your work first.": "फोटो बदलने से कटआउट और बदलाव का इतिहास हट जाएगा। पहले कटआउट सहेजें।",
+  'Delete Tagra sticker': 'तगड़ा मुकाबला स्टिकर हटाएँ',
+  'Autosave is off. Export your poster before leaving.':
+      'ऑटोसेव बंद है। ऐप बंद करने से पहले अपना पोस्टर एक्सपोर्ट करें।',
   "Restoring project…":
       "प्रोजेक्ट वापस लाया जा रहा है…",
   "Saved project could not be restored. Your saved data has been kept.":
