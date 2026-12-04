@@ -78,10 +78,13 @@ class AdvancedTextOverlay extends StatelessWidget {
         child: artwork,
       );
     }
-    final hasBackground = color != null && backgroundOpacity > 0;
+    // Rectangular plate shadows paint outside the plate. Reserving layout
+    // space for them squeezes or wraps the text on narrow canvases.
     final effect = math.max(
       outlineWidth,
-      hasBackground ? backgroundShadowBlur * 2 : 0.0,
+      legacyBackground != null && backgroundOpacity > 0
+          ? backgroundShadowBlur * 2
+          : 0.0,
     );
     final shadows = [...?style.shadows, if (shadow != null) shadow!];
     final shadowInset = shadows.fold<double>(

@@ -89,7 +89,9 @@ class TextBackgroundPlate extends StatelessWidget {
       padding: EdgeInsets.all(padding.clamp(0, 24)),
       child: child,
     );
-    if (edgeAdjustments == EdgeInsets.zero && decoration.border == null) {
+    if (edgeAdjustments == EdgeInsets.zero &&
+        decoration.border == null &&
+        decoration.boxShadow == null) {
       return DecoratedBox(decoration: decoration, child: content);
     }
     return _AdjustedPlate(
@@ -163,9 +165,19 @@ class _RenderAdjustedPlate extends RenderProxyBox {
   }
 
   @override
-  Rect get paintBounds => super.paintBounds.expandToInclude(
-        _plate.inflate(_decoration.border?.top.strokeOutset ?? 0),
+  Rect get paintBounds {
+    final plate = _plate;
+    var bounds = super.paintBounds.expandToInclude(
+          plate.inflate(_decoration.border?.top.strokeOutset ?? 0),
+        );
+    for (final shadow in _decoration.boxShadow ?? const <BoxShadow>[]) {
+      final blurOutset = shadow.spreadRadius + shadow.blurSigma * 3;
+      bounds = bounds.expandToInclude(
+        plate.shift(shadow.offset).inflate(math.max(0.0, blurOutset)),
       );
+    }
+    return bounds;
+  }
 
   @override
   void paint(PaintingContext context, Offset offset) {
