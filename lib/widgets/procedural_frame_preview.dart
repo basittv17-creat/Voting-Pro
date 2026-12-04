@@ -44,7 +44,7 @@ class FrameArtwork extends StatelessWidget {
   Widget build(BuildContext context) {
     final frame = ProceduralFrame.forAsset(asset);
     if (!preview || frame == null) {
-      if (thumbnail && fit == BoxFit.contain) {
+      if (thumbnail) {
         return LayoutBuilder(
           builder: (context, constraints) {
             final ratio = MediaQuery.devicePixelRatioOf(context);

@@ -94,6 +94,84 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Repeated template switches use bounded gallery image decodes',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'voting_pro_project_v1': '{"showVs":false}',
+    });
+    tester.view.devicePixelRatio = 2;
+    tester.view.physicalSize = const Size(786, 1640);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(const MaterialApp(home: Editor()));
+    await tester.pumpAndSettle();
+    final editor = tester.state(find.byType(Editor)) as dynamic;
+    final poster = find.byType(Screenshot);
+    final choices =
+        find.descendant(of: _panel, matching: find.byType(GridView));
+    const frame = 'assets/stylish_frames/01_royal_gold_frame.png';
+
+    final originalSave = editor.projectSaveFuture;
+    editor.readyMadeTemplatesTool();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+    editor.readyMadeTemplatesTool();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+    expect(editor.projectSaveFuture, same(originalSave));
+
+    Future<Finder> openChoice(String label) async {
+      editor.readyMadeTemplatesTool();
+      await tester.pumpAndSettle();
+      final item = find.ancestor(
+        of: find.descendant(of: choices, matching: find.text(label)),
+        matching: find.byType(InkWell),
+      );
+      await tester.scrollUntilVisible(
+        item,
+        90,
+        scrollable: find.descendant(
+          of: choices,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return item;
+    }
+
+    for (var round = 0; round < 3; round++) {
+      final royal = await openChoice('Royal Blue');
+      final thumbnail = tester.widget<Image>(
+        find.descendant(of: royal, matching: find.byType(Image)),
+      );
+      expect(thumbnail.image, isA<ResizeImage>());
+      final resized = thumbnail.image as ResizeImage;
+      expect(resized.imageProvider, const AssetImage(frame));
+      expect(resized.width, lessThanOrEqualTo(272));
+      expect(resized.height, lessThanOrEqualTo(232));
+
+      await tester.tapAt(tester.getCenter(royal));
+      await tester.pumpAndSettle();
+      final artwork = tester.widgetList<Image>(
+        find.descendant(of: poster, matching: find.byType(Image)),
+      );
+      expect(artwork.map((image) => image.image),
+          contains(const AssetImage(frame)));
+
+      final emerald = await openChoice('Royal Emerald — Dart Drawn');
+      await tester.tapAt(tester.getCenter(emerald));
+      await tester.pumpAndSettle();
+      expect(editor.selectedReadyMadeTemplate, 'dart_royal_emerald_battle');
+      expect(_panel, findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+
+    await tester.pump(const Duration(milliseconds: 700));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('voting_pro_project_v1'),
+        contains('dart_royal_emerald_battle'));
+  });
+
   testWidgets('New Tagra stickers and A/B styles have separate tap targets', (
     tester,
   ) async {

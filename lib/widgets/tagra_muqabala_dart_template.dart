@@ -194,6 +194,19 @@ class _TagraMuqabalaDartTemplateState
     );
   }
 
+  Widget _frameArtwork({bool foreground = false}) {
+    final artwork = CustomPaint(
+      isComplex: !widget.preview,
+      painter: _TagraMuqabalaPainter(
+        style: widget.style,
+        backgroundOnly: !foreground,
+        foregroundOnly: foreground,
+      ),
+    );
+    // Gallery tiles already have their own repaint boundaries.
+    return widget.preview ? artwork : RepaintBoundary(child: artwork);
+  }
+
   @override
   Widget build(BuildContext context) => ColoredBox(
         color: const Color(0xff080d17),
@@ -206,12 +219,7 @@ class _TagraMuqabalaDartTemplateState
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  CustomPaint(
-                    painter: _TagraMuqabalaPainter(
-                      style: widget.style,
-                      backgroundOnly: true,
-                    ),
-                  ),
+                  _frameArtwork(),
                   Positioned(
                     left: 80,
                     top: 160,
@@ -226,14 +234,7 @@ class _TagraMuqabalaDartTemplateState
                     height: 760,
                     child: _photo(false),
                   ),
-                  IgnorePointer(
-                    child: CustomPaint(
-                      painter: _TagraMuqabalaPainter(
-                        style: widget.style,
-                        foregroundOnly: true,
-                      ),
-                    ),
-                  ),
+                  IgnorePointer(child: _frameArtwork(foreground: true)),
                   Positioned(
                     left: 54,
                     top: 945,
@@ -269,6 +270,8 @@ class _TagraMuqabalaPainter extends CustomPainter {
 
   static const double _width = 1448;
   static const double _height = 1086;
+  static const _photoFrameA = Rect.fromLTWH(56, 142, 580, 802);
+  static const _photoFrameB = Rect.fromLTWH(812, 142, 580, 802);
 
   Color get _blue => style == TagraMuqabalaStyle.amethystInferno
       ? const Color(0xffb66cff)
@@ -298,6 +301,8 @@ class _TagraMuqabalaPainter extends CustomPainter {
       if (style == TagraMuqabalaStyle.amethystInferno) {
         _paintAmethystInfernoMotif(canvas);
       }
+      _drawPhotoFrameGlow(canvas, _photoFrameA, _blue);
+      _drawPhotoFrameGlow(canvas, _photoFrameB, _red);
     }
     if (!backgroundOnly) {
       _paintPhotoFrames(canvas);
@@ -604,20 +609,23 @@ class _TagraMuqabalaPainter extends CustomPainter {
   }
 
   void _paintPhotoFrames(Canvas canvas) {
-    _drawPhotoFrame(canvas, const Rect.fromLTWH(56, 142, 580, 802), _blue);
-    _drawPhotoFrame(canvas, const Rect.fromLTWH(812, 142, 580, 802), _red);
+    _drawPhotoFrame(canvas, _photoFrameA, _blue);
+    _drawPhotoFrame(canvas, _photoFrameB, _red);
   }
 
-  void _drawPhotoFrame(Canvas canvas, Rect rect, Color accent) {
-    final path = _beveledRect(rect, 37);
+  void _drawPhotoFrameGlow(Canvas canvas, Rect rect, Color accent) {
     canvas.drawPath(
-      path,
+      _beveledRect(rect, 37),
       Paint()
         ..color = accent.withOpacity(.6)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 29
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 24),
     );
+  }
+
+  void _drawPhotoFrame(Canvas canvas, Rect rect, Color accent) {
+    final path = _beveledRect(rect, 37);
     canvas.drawPath(
       path,
       Paint()

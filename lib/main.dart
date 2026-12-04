@@ -539,6 +539,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   bool showVs = true;
   bool isVsSelected = false;
   Offset vsOffset = Offset.zero;
+  static const double _classicVsWidth = 88;
   double vsScale = 1.0;
   double vsStartScale = 1.0;
   String vsStyle = 'Classic';
@@ -1827,11 +1828,12 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     );
   }
 
+  // Panel visibility is transient and does not need a project snapshot.
   void _closeEditorOptions() {
-    if (_editorOptions != null) setState(() => _editorOptions = null);
+    if (_editorOptions != null) super.setState(() => _editorOptions = null);
   }
 
-  void _toggleEditorOptions(_EditorOptions options) => setState(() {
+  void _toggleEditorOptions(_EditorOptions options) => super.setState(() {
     _photoPanel = null;
     _editorOptions = _editorOptions == options ? null : options;
   });
@@ -2984,7 +2986,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             ),
             Positioned.fill(
               child: IgnorePointer(
-                child: FrameArtwork(template.frame, fit: BoxFit.fill),
+                child: FrameArtwork(
+                  template.frame,
+                  fit: BoxFit.fill,
+                  thumbnail: true,
+                ),
               ),
             ),
           ],
@@ -6676,6 +6682,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   Widget photoSlot(bool sideA) {
     final file = sideA ? a : b;
     final label = sideA ? selectedASideLabel : selectedBSideLabel;
+    // Reserve space for the centered VS artwork when fitting each portrait.
+    const photoPadding = 4.0;
+    final innerPadding = showVs
+        ? _classicVsWidth / 2 + photoPadding
+        : photoPadding;
     final labelText = sideA ? aSideLabelText : bSideLabelText;
     final selected = file != null &&
         !isExportingPoster &&
@@ -6717,7 +6728,12 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               scale: _photoScales[sideA] ?? 1.0,
               offset: _photoOffsets[sideA] ?? Offset.zero,
               // Reserve the name strip instead of hiding photo pixels behind it.
-              photoInsets: EdgeInsets.fromLTRB(4, 4, 4, label == null ? 4 : 46),
+              photoInsets: EdgeInsets.fromLTRB(
+                sideA ? photoPadding : innerPadding,
+                photoPadding,
+                sideA ? innerPadding : photoPadding,
+                label == null ? photoPadding : 46,
+              ),
               minScale: 1.0,
               maxScale: 5.0,
               filterQuality: FilterQuality.medium,
@@ -7074,6 +7090,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                           ),
                           child: PremiumVsRenderer(
                             key: const ValueKey('poster-vs'),
+                            width: _classicVsWidth,
                             style: VsStyleDefinition.fromName(vsStyle),
                           ),
                         ),

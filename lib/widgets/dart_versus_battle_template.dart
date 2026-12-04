@@ -130,6 +130,18 @@ class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
     ),
   );
 
+  Widget _frameArtwork({bool foreground = false}) {
+    final artwork = CustomPaint(
+      isComplex: !widget.preview,
+      painter: _DartVersusFramePainter(
+        backgroundOnly: !foreground,
+        foregroundOnly: foreground,
+      ),
+    );
+    // Gallery tiles already have their own repaint boundaries.
+    return widget.preview ? artwork : RepaintBoundary(child: artwork);
+  }
+
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: const Color(0xff080713),
@@ -139,12 +151,10 @@ class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
         child: SizedBox(
           width: 1448, height: 1086,
           child: Stack(fit: StackFit.expand, children: [
-            const CustomPaint(painter: _DartVersusFramePainter(backgroundOnly: true)),
+            _frameArtwork(),
             Positioned(left: 88, top: 148, width: 545, height: 586, child: photo(true)),
             Positioned(left: 815, top: 148, width: 545, height: 586, child: photo(false)),
-            const IgnorePointer(
-              child: CustomPaint(painter: _DartVersusFramePainter(foregroundOnly: true)),
-            ),
+            IgnorePointer(child: _frameArtwork(foreground: true)),
             if (!widget.preview) ...[
               Positioned(left: 75, top: 842, width: 555, height: 120, child: name(true)),
               Positioned(left: 818, top: 842, width: 555, height: 120, child: name(false)),
@@ -160,6 +170,11 @@ class _DartVersusFramePainter extends CustomPainter {
   const _DartVersusFramePainter({this.backgroundOnly = false, this.foregroundOnly = false});
   final bool backgroundOnly;
   final bool foregroundOnly;
+
+  static const _panelA = Rect.fromLTWH(68, 112, 584, 640);
+  static const _panelB = Rect.fromLTWH(796, 112, 584, 640);
+  static const _purpleGlow = Color(0xffd44cff);
+  static const _greenGlow = Color(0xff71ff43);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -195,11 +210,14 @@ class _DartVersusFramePainter extends CustomPainter {
 
     _dragon(canvas, const Offset(300, 85), const Color(0xffc44cff), false);
     _dragon(canvas, const Offset(1145, 85), const Color(0xff70ff43), true);
+    // The glow belongs behind the photos, where it cannot tint them.
+    _panelGlow(canvas, _panelA, _purpleGlow);
+    _panelGlow(canvas, _panelB, _greenGlow);
     }
 
     if (!backgroundOnly) {
-    _panel(canvas, const Rect.fromLTWH(68, 112, 584, 640), const Color(0xffd44cff));
-    _panel(canvas, const Rect.fromLTWH(796, 112, 584, 640), const Color(0xff71ff43));
+    _panel(canvas, _panelA, _purpleGlow);
+    _panel(canvas, _panelB, _greenGlow);
 
     _crown(canvas, const Offset(152, 65), 1.05);
     _crown(canvas, const Offset(1296, 65), 1.05);
@@ -245,10 +263,17 @@ class _DartVersusFramePainter extends CustomPainter {
     canvas.restore();
   }
 
+  void _panelGlow(Canvas canvas, Rect rect, Color color) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(78)),
+      Paint()
+        ..color = color.withOpacity(.42)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 28),
+    );
+  }
+
   void _panel(Canvas c, Rect r, Color glow) {
     final rr = RRect.fromRectAndRadius(r, const Radius.circular(78));
-    c.drawRRect(rr, Paint()..color = glow.withOpacity(.42)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 28));
     c.drawRRect(rr, Paint()..color = const Color(0xff07070d)
       ..style = PaintingStyle.stroke..strokeWidth = 25);
     c.drawRRect(rr, Paint()..shader = const LinearGradient(
