@@ -72,6 +72,8 @@ class TextBackgroundPlate extends StatelessWidget {
           ? Border.all(
               color: stroke.withValues(alpha: alpha),
               width: borderWidth.clamp(0, 6),
+              // Keep thick strokes from consuming the plate behind the text.
+              strokeAlign: BorderSide.strokeAlignOutside,
             )
           : null,
       boxShadow: shadowBlur <= 0 || alpha == 0
@@ -87,7 +89,7 @@ class TextBackgroundPlate extends StatelessWidget {
       padding: EdgeInsets.all(padding.clamp(0, 24)),
       child: child,
     );
-    if (edgeAdjustments == EdgeInsets.zero) {
+    if (edgeAdjustments == EdgeInsets.zero && decoration.border == null) {
       return DecoratedBox(decoration: decoration, child: content);
     }
     return _AdjustedPlate(
@@ -161,7 +163,9 @@ class _RenderAdjustedPlate extends RenderProxyBox {
   }
 
   @override
-  Rect get paintBounds => super.paintBounds.expandToInclude(_plate);
+  Rect get paintBounds => super.paintBounds.expandToInclude(
+        _plate.inflate(_decoration.border?.top.strokeOutset ?? 0),
+      );
 
   @override
   void paint(PaintingContext context, Offset offset) {
