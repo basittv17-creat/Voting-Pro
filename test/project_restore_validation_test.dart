@@ -140,6 +140,18 @@ void main() {
           jsonDecode(prefs.getString(_projectKey)!) as Map<String, dynamic>;
       expect(restored['overlays'], ['Recovered poster']);
       expect(tester.takeException(), isNull);
+      final canonical = prefs.getString(_projectKey)!;
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      // Real backups already contain every saved field. Recovery still has to
+      // write the primary when regenerating that backup produces identical JSON.
+      await prefs.setString(_backupKey, canonical);
+      await prefs.setString(_projectKey, '{broken-again');
+      await tester.pumpWidget(const MaterialApp(home: Editor()));
+      await tester.pumpAndSettle();
+      expect(find.text('Recovered poster'), findsOneWidget);
+      expect(jsonDecode(prefs.getString(_projectKey)!), jsonDecode(canonical));
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

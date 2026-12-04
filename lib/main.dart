@@ -1190,7 +1190,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         return;
       }
 
-      var raw = primaryRaw;
       var decoded = _decodeProjectSnapshot(primaryRaw);
       if (decoded == null) {
         decoded = backupData;
@@ -1200,13 +1199,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           }
           return;
         }
-        raw = backupRaw;
         recoveredPrevious = true;
       }
       final data = _sanitizeProjectData(decoded);
       repairedFields = jsonEncode(data) != jsonEncode(decoded);
       shouldRewrite = recoveredPrevious || repairedFields;
-      _durableSnapshot = raw;
+      // The backup is readable, but the primary has not been committed yet.
+      _durableSnapshot = recoveredPrevious ? null : primaryRaw;
       if (kIsWeb) {
         await restoreBrowserFiles({
           ..._browserPaths(data),
