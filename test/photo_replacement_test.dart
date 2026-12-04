@@ -76,7 +76,10 @@ void main() {
 
     Future<void> pick(XFile file, {required bool sideA}) async {
       gallery.nextImage = file;
-      await tester.runAsync(() => editor.pick(sideA) as Future<void>);
+      await tester.runAsync(() async {
+        await (editor.pick(sideA) as Future<void>);
+        await tester.pump();
+      });
       await tester.pumpAndSettle();
     }
 
@@ -137,6 +140,20 @@ void main() {
       return result!;
     }
 
+    // Wait for decoded pixels, not just a settled synthetic frame, so the
+    // first export cannot race the replacement photo's asynchronous decode.
+    bool decoded(Finder photo) => tester
+        .widgetList<RawImage>(
+          find.descendant(of: photo, matching: find.byType(RawImage)),
+        )
+        .any((raw) => raw.image != null);
+    await tester.runAsync(() async {
+      for (var i = 0; i < 100 && (!decoded(photoA) || !decoded(photoB)); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await tester.pump();
+      }
+    });
+    expect(decoded(photoA) && decoded(photoB), isTrue);
     final selectedExport = await exportPoster();
     expect(find.byKey(const ValueKey('photo-selection-B')), findsOneWidget);
     final back = find.descendant(of: tools, matching: find.text('Back'));
