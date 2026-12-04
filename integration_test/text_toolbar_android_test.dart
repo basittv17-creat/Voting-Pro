@@ -17,6 +17,7 @@ void main() {
   ) async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove('voting_pro_project_v1');
+    await preferences.remove('voting_pro_project_backup_v1');
     await voting_pro.main();
     await tester.pumpAndSettle();
 
@@ -29,13 +30,51 @@ void main() {
     Finder action(Finder toolbar, String label) =>
         find.descendant(of: toolbar, matching: find.text(label));
 
+    Future<void> settle() => tester.pumpAndSettle(
+          const Duration(milliseconds: 100),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 30),
+        );
+
+    // Android IME and route transitions may continue after pumpAndSettle
+    // returns. Never send a tap through a modal barrier or clipped toolbar.
     Future<void> tap(Finder target) async {
-      if (target.hitTestable().evaluate().isEmpty) {
-        await tester.ensureVisible(target);
-        await tester.pumpAndSettle();
+      for (var attempt = 0; attempt < 60; attempt++) {
+        if (target.evaluate().length == 1) {
+          if (target.hitTestable().evaluate().isEmpty) {
+            await Scrollable.ensureVisible(
+              tester.element(target),
+              alignment: 0.5,
+            );
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          final visible = target.hitTestable();
+          if (visible.evaluate().length == 1) {
+            await tester.tap(visible);
+            await settle();
+            return;
+          }
+        }
+        await tester.pump(const Duration(milliseconds: 100));
       }
-      await tester.tap(target);
-      await tester.pumpAndSettle();
+      fail('Android control never became hit-testable: $target');
+    }
+
+    Future<void> waitForTextDialogToClose() async {
+      final dialog = find.byType(AlertDialog, skipOffstage: false);
+      for (var attempt = 0; attempt < 60; attempt++) {
+        if (dialog.evaluate().isEmpty &&
+            tester.view.viewInsets.bottom == 0 &&
+            find.text('Vote  ووٹ  वोट').evaluate().length == 1) {
+          return;
+        }
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(dialog, findsNothing, reason: 'Add Text dialog must close');
+      expect(tester.view.viewInsets.bottom, 0,
+          reason: 'Android keyboard must finish closing');
+      expect(find.text('Vote  ووٹ  वोट'), findsOneWidget,
+          reason: 'The entered text must be committed to the poster');
     }
 
     Future<void> capture(String name) async {
@@ -94,7 +133,13 @@ void main() {
 
     await tap(action(text, 'Add Text'));
     await tester.enterText(find.byType(TextField), 'Vote  ووٹ  वोट');
-    await tap(find.widgetWithText(FilledButton, 'Add'));
+    await settle();
+    final add = find.widgetWithText(FilledButton, 'Add');
+    expect(tester.widget<FilledButton>(add).onPressed, isNotNull);
+    await tap(add);
+    await waitForTextDialogToClose();
+    expect(find.byType(AdvancedTextOverlay), findsOneWidget);
+    expectToolbarSlot(text);
 
     for (final (label, section, file) in [
       ('Color', TextToolSection.color, 'text-03-color'),
