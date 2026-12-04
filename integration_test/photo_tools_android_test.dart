@@ -172,7 +172,7 @@ void main() {
     await tap(action('Zoom Out'));
     await tap(action('Backgrounds'));
     await waitForBackgroundAnalysis();
-    expect(find.byType(PhotoSceneCard), findsWidgets);
+    expect(find.text('Premium photo backgrounds'), findsOneWidget);
     mark('photo-a-backgrounds-opened');
     await tap(find.text('Ocean'));
     mark('photo-a-ocean-selected');
@@ -379,11 +379,21 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    Future<Finder> revealScene(String id) async {
+      final card = find.byKey(ValueKey(id));
+      final gallery = find.descendant(
+        of: find.byType(PhotoBackgroundSettings),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(card, 72, scrollable: gallery);
+      await tester.pumpAndSettle();
+      return card;
+    }
+
     await tap(find.text('A BG'));
     await waitForBackgroundAnalysis();
     expect(find.text('Backgrounds — A Side'), findsOneWidget);
-    expect(find.byType(PhotoSceneCard), findsWidgets);
-    await tap(find.byKey(const ValueKey('scene-arena')));
+    await tap(await revealScene('scene-arena'));
     final aBackground = find.byKey(
       const ValueKey('template-photo-background-A'),
     );
@@ -396,7 +406,7 @@ void main() {
     await tap(find.text('B BG'));
     await waitForBackgroundAnalysis();
     expect(find.text('Backgrounds — B Side'), findsOneWidget);
-    await tap(find.byKey(const ValueKey('scene-cage')));
+    await tap(await revealScene('scene-cage'));
     final bBackground = find.byKey(
       const ValueKey('template-photo-background-B'),
     );
@@ -409,17 +419,13 @@ void main() {
     await tap(find.text('A BG'));
     await waitForBackgroundAnalysis();
     expect(
-      tester
-          .widget<PhotoSceneCard>(find.byKey(const ValueKey('scene-arena')))
-          .selected,
+      tester.widget<PhotoSceneCard>(await revealScene('scene-arena')).selected,
       isTrue,
     );
     await tap(find.text('B BG'));
     await waitForBackgroundAnalysis();
     expect(
-      tester
-          .widget<PhotoSceneCard>(find.byKey(const ValueKey('scene-cage')))
-          .selected,
+      tester.widget<PhotoSceneCard>(await revealScene('scene-cage')).selected,
       isTrue,
     );
     expect(tester.takeException(), isNull);

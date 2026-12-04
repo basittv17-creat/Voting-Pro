@@ -139,19 +139,19 @@ jobs:
       - name: Generate Android launcher icons
         run: dart run flutter_launcher_icons
 
-      - name: Build Signed Android APK
-        env:
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: bash scripts/retry_dependency_download.sh flutter build apk --release
-
       - name: Build Signed Android App Bundle
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: bash scripts/retry_dependency_download.sh flutter build appbundle --release
+
+      - name: Build Signed Android APK
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: bash scripts/retry_dependency_download.sh flutter build apk --release
 
       - name: Verify Android signatures
         run: |
@@ -165,6 +165,12 @@ jobs:
           "$APKSIGNER" verify "$APK"
           LC_ALL=C jarsigner -J-Duser.language=en -verify "$AAB" > "$RUNNER_TEMP/aab-signature.txt"
           grep -Fx "jar verified." "$RUNNER_TEMP/aab-signature.txt"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/apk-badging.txt"
+          VERSION="$(sed -n 's/^version: //p' pubspec.yaml)"
+          grep -F "package: name='com.awasigogera.votingpro' versionCode='${VERSION##*+}' versionName='${VERSION%%+*}'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -Fx "targetSdkVersion:'36'" "$RUNNER_TEMP/apk-badging.txt"
           echo "SIGNED_APK_AND_AAB_VERIFIED"
 
       - name: Verify Android 16 KB APK alignment for Google Play
@@ -206,12 +212,6 @@ jobs:
                   print(f"  {category}: {size} compressed entry bytes")
           PY
 
-      - name: Build Web
-        run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
-
-      - name: Add Privacy Policy page
-        run: cp docs/privacy-policy.html build/web/privacy-policy.html
-
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
@@ -225,6 +225,12 @@ jobs:
           name: voting-pro-aab
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
+
+      - name: Build Web
+        run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+
+      - name: Add Privacy Policy page
+        run: cp docs/privacy-policy.html build/web/privacy-policy.html
 
       - name: Upload Web build
         uses: actions/upload-artifact@v4

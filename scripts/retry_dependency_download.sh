@@ -31,9 +31,10 @@ def addCentralMirror = { repos ->
     }
 }
 gradle.beforeSettings { settings ->
+    def repos = settings.pluginManagement.repositories
+    addCentralMirror(repos)
     if (settings.settingsDir.path.endsWith("/packages/flutter_tools/gradle")) {
-        addCentralMirror(settings.pluginManagement.repositories)
-        settings.pluginManagement.repositories.gradlePluginPortal()
+        repos.gradlePluginPortal()
     }
 }
 gradle.beforeProject { project ->

@@ -318,7 +318,7 @@ jobs:
           for item in [
               "if (sideA) {",
               "aSideLabelText = result;",
-              "if (selectedReadyMadeTemplate != null) _templateANameEdited = true;",
+              "_templateANameEdited = true;",
           ]:
               if item not in editor:
                   print(f"::error::A-side name update logic missing: {item}")
@@ -384,7 +384,7 @@ jobs:
           start = source.find("Future<void> editSideLabelText(bool sideA) async {")
           end = source.find("\n  Widget photoSlot(bool sideA)", start)
           editor = source[start:end]
-          for item in ["bSideLabelText = result;", "if (selectedReadyMadeTemplate != null) _templateBNameEdited = true;"]:
+          for item in ["bSideLabelText = result;", "_templateBNameEdited = true;"]:
               if item not in editor:
                   raise SystemExit(f"::error::B-side name update logic missing: {item}")
           print("B-side template name editing and separate state are present.")
