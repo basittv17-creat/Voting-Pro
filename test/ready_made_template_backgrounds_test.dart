@@ -112,7 +112,7 @@ void main() {
   );
 
   testWidgets(
-    'Every ready-made template renders selected photo backgrounds under both photos',
+    'Ready-made templates render photo backgrounds and select without a box',
     (tester) async {
       final directory = Directory.systemTemp.createTempSync(
         'voting-template-art-',
@@ -182,6 +182,31 @@ void main() {
             findsOneWidget,
             reason: '$template side $side',
           );
+        }
+        final goldBorder = Border.all(color: const Color(0xFFFFD36B), width: 3);
+        final selectionBox = find.descendant(
+          of: find.byType(TemplatePhotoViewport),
+          matching: find.byWidgetPredicate((widget) {
+            return widget is DecoratedBox &&
+                widget.decoration is BoxDecoration &&
+                (widget.decoration as BoxDecoration).border == goldBorder;
+          }),
+        );
+        for (final photo in [photoA, photoB]) {
+          final viewport = find.byWidgetPredicate(
+            (widget) =>
+                widget is TemplatePhotoViewport &&
+                widget.file?.path == photo.path,
+          );
+          await tester.tap(viewport);
+          await tester.pump();
+          expect(
+            tester.widget<TemplatePhotoViewport>(viewport).selected,
+            isTrue,
+            reason:
+                '$template must still select ${photo == photoA ? 'A' : 'B'}',
+          );
+          expect(selectionBox, findsNothing, reason: template);
         }
         expect(tester.takeException(), isNull, reason: template);
       }

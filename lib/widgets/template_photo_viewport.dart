@@ -245,18 +245,6 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
               )
             else if (widget.placeholder != null)
               Positioned.fill(child: widget.placeholder!),
-            if (widget.interactive && widget.selected && widget.file != null)
-              Positioned.fromRect(
-                rect: photoRect,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: const Color(0xFFFFD36B), width: 3),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                ),
-              ),
           ],
           ),
         ),
