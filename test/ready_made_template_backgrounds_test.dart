@@ -138,6 +138,8 @@ void main() {
         'blue_gold_classic',
         'tagra_royal_thunder',
         'tagra_emerald_fire',
+        'tagra_sapphire_crimson',
+        'tagra_emerald_amber',
       ];
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(393, 820);

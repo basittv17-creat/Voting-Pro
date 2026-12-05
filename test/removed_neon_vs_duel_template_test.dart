@@ -111,7 +111,7 @@ void main() {
   });
 
   testWidgets(
-    'All fourteen available templates can be selected from the gallery',
+    'All sixteen available templates can be selected from the gallery',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(const MaterialApp(home: Editor()));
@@ -132,6 +132,12 @@ void main() {
         'Tagra Muqabala — Amethyst Inferno': true,
         'Tagra Muqabla — Royal Thunder': true,
         'Tagra Muqabla — Emerald Fire': true,
+        'Sapphire vs Crimson': true,
+        'Emerald vs Amber': true,
+      };
+      const newStyles = {
+        'Sapphire vs Crimson': TagraMuqabalaStyle.sapphireCrimson,
+        'Emerald vs Amber': TagraMuqabalaStyle.emeraldAmber,
       };
       var dedicatedArtwork = false;
       for (final entry in templates.entries) {
@@ -145,7 +151,7 @@ void main() {
         final list = find.byType(GridView);
         expect(
           tester.widget<GridView>(list).childrenDelegate.estimatedChildCount,
-          14,
+          templates.length,
         );
         final item = find.descendant(of: list, matching: find.text(entry.key));
         final scrollable = find.descendant(
@@ -155,10 +161,29 @@ void main() {
         await tester.scrollUntilVisible(item, 100, scrollable: scrollable);
         await Scrollable.ensureVisible(tester.element(item), alignment: 0.5);
         await tester.pumpAndSettle();
+        final style = newStyles[entry.key];
+        if (style != null) {
+          expect(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is TagraMuqabalaDartTemplate &&
+                  widget.preview &&
+                  widget.style == style,
+            ),
+            findsOneWidget,
+          );
+        }
         await tester.tap(item);
         await tester.pumpAndSettle();
         expect(list, findsNothing);
         dedicatedArtwork = entry.value;
+        if (style != null) {
+          final poster = tester.widget<TagraMuqabalaDartTemplate>(
+            find.byType(TagraMuqabalaDartTemplate),
+          );
+          expect(poster.preview, isFalse);
+          expect(poster.style, style);
+        }
         expect(
           find.text('Classic Editor'),
           dedicatedArtwork ? findsOneWidget : findsNothing,

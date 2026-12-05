@@ -442,6 +442,26 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       bLabel: '',
       vs: '',
     ),
+    (
+      key: 'tagra_sapphire_crimson',
+      name: 'Sapphire vs Crimson',
+      base: Color(0xFF071846),
+      accent: Color(0xFFFF3B57),
+      frame: '',
+      aLabel: '',
+      bLabel: '',
+      vs: '',
+    ),
+    (
+      key: 'tagra_emerald_amber',
+      name: 'Emerald vs Amber',
+      base: Color(0xFF062D26),
+      accent: Color(0xFFFFBB43),
+      frame: '',
+      aLabel: '',
+      bLabel: '',
+      vs: '',
+    ),
   ];
 
   final List<_TagraStickerOverlay> tagraStickerOverlays = [];
@@ -2394,14 +2414,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     if (selectedReadyMadeTemplate == 'royal_a_vs_b_battle') {
       return _buildRoyalBattleArtwork(preview: preview);
     }
-    if (selectedReadyMadeTemplate == 'tagra_muqabla_blue_fire' ||
-        selectedReadyMadeTemplate == 'tagra_amethyst_inferno') {
-      final isAmethyst =
-          selectedReadyMadeTemplate == 'tagra_amethyst_inferno';
+    final tagraStyle =
+        TagraMuqabalaStyle.fromTemplateId(selectedReadyMadeTemplate);
+    if (tagraStyle != null) {
       return TagraMuqabalaDartTemplate(
-        style: isAmethyst
-            ? TagraMuqabalaStyle.amethystInferno
-            : TagraMuqabalaStyle.blueFire,
+        style: tagraStyle,
         photoA: a,
         photoB: b,
         nameA: aSideLabelText,
@@ -2789,6 +2806,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     );
 
     final arena = TagraArena.fromId(templateKey);
+    final dartTagra = TagraMuqabalaStyle.fromTemplateId(templateKey) != null;
     final keepA = _templateANameEdited ||
         (selectedReadyMadeTemplate == null &&
             !['', 'A SIDE', 'A SIDE NAME'].contains(aSideLabelText));
@@ -2811,8 +2829,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
       if (templateKey == 'royal_a_vs_b_battle' ||
           templateKey == 'tagra_muqabla' ||
-          templateKey == 'tagra_muqabla_blue_fire' ||
-          templateKey == 'tagra_amethyst_inferno' ||
+          dartTagra ||
           templateKey == 'neon_purple_showdown' ||
           templateKey == 'metallic_vs_battle' ||
           templateKey == 'dart_royal_emerald_battle' || arena != null) {
@@ -2826,8 +2843,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (arena == null) {
           final neon = templateKey == 'neon_purple_showdown';
           final dartBattle = templateKey == 'dart_royal_emerald_battle';
-          final dartTagra = templateKey == 'tagra_muqabla_blue_fire' ||
-              templateKey == 'tagra_amethyst_inferno';
           if (!keepA) {
             aSideLabelText = dartBattle
                 ? 'ٹیم اے'
@@ -2891,12 +2906,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       );
     }
 
-    if (template.key == 'tagra_muqabla_blue_fire' ||
-        template.key == 'tagra_amethyst_inferno') {
+    final tagraStyle = TagraMuqabalaStyle.fromTemplateId(template.key);
+    if (tagraStyle != null) {
       return TagraMuqabalaDartTemplate(
-        style: template.key == 'tagra_amethyst_inferno'
-            ? TagraMuqabalaStyle.amethystInferno
-            : TagraMuqabalaStyle.blueFire,
+        style: tagraStyle,
         nameA: '',
         nameB: '',
         preview: true,

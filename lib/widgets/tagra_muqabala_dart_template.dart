@@ -6,7 +6,25 @@ import 'package:flutter/material.dart';
 import 'template_photo_viewport.dart';
 
 /// Visual palettes for the procedural Tagra Muqabala canvas.
-enum TagraMuqabalaStyle { blueFire, amethystInferno }
+enum TagraMuqabalaStyle {
+  blueFire,
+  amethystInferno,
+  sapphireCrimson(centerCrests: true),
+  emeraldAmber(centerCrests: true);
+
+  const TagraMuqabalaStyle({bool centerCrests = false})
+      : _centerCrests = centerCrests;
+
+  final bool _centerCrests;
+
+  static TagraMuqabalaStyle? fromTemplateId(String? id) => switch (id) {
+        'tagra_muqabla_blue_fire' => blueFire,
+        'tagra_amethyst_inferno' => amethystInferno,
+        'tagra_sapphire_crimson' => sapphireCrimson,
+        'tagra_emerald_amber' => emeraldAmber,
+        _ => null,
+      };
+}
 
 /// A fully procedural Tagra Muqabala template.
 ///
@@ -106,9 +124,11 @@ class _TagraMuqabalaDartTemplateState
       file: file,
       borderRadius: BorderRadius.circular(18),
       // Clear of the crests and central VS emblem.
-      photoInsets: sideA
-          ? const EdgeInsets.fromLTRB(12, 125, 90, 15)
-          : const EdgeInsets.fromLTRB(90, 125, 12, 15),
+      photoInsets: widget.style._centerCrests
+          ? const EdgeInsets.fromLTRB(14, 78, 14, 16)
+          : sideA
+              ? const EdgeInsets.fromLTRB(12, 125, 90, 15)
+              : const EdgeInsets.fromLTRB(90, 125, 12, 15),
       background: widget.photoBackgroundBuilder?.call(sideA) ??
           const ColoredBox(color: Color(0xff171c27)),
       scale: sideA ? _scaleA : _scaleB,
@@ -171,14 +191,18 @@ class _TagraMuqabalaDartTemplateState
               softWrap: false,
               textDirection: isUrdu ? TextDirection.rtl : TextDirection.ltr,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontFamily: 'RobotoLocal',
-                fontFamilyFallback: ['NotoNastaliqUrdu', 'Roboto'],
+              style: TextStyle(
+                fontFamily: widget.style._centerCrests && isUrdu
+                    ? 'NotoNaskhArabic'
+                    : 'RobotoLocal',
+                fontFamilyFallback: const ['NotoNastaliqUrdu', 'Roboto'],
                 fontSize: 58,
                 fontWeight: FontWeight.w900,
-                letterSpacing: 1.5,
-                color: Color(0xfff7f8ff),
-                shadows: [
+                letterSpacing: widget.style._centerCrests && isUrdu ? 0 : 1.5,
+                color: widget.style._centerCrests
+                    ? const Color(0xffffe69d)
+                    : const Color(0xfff7f8ff),
+                shadows: const [
                   Shadow(
                     color: Colors.black,
                     blurRadius: 7,
@@ -273,21 +297,36 @@ class _TagraMuqabalaPainter extends CustomPainter {
   static const _photoFrameA = Rect.fromLTWH(56, 142, 580, 802);
   static const _photoFrameB = Rect.fromLTWH(812, 142, 580, 802);
 
-  Color get _blue => style == TagraMuqabalaStyle.amethystInferno
-      ? const Color(0xffb66cff)
-      : const Color(0xff00bfff);
-  Color get _blueDeep => style == TagraMuqabalaStyle.amethystInferno
-      ? const Color(0xff51216f)
-      : const Color(0xff07518b);
-  Color get _red => style == TagraMuqabalaStyle.amethystInferno
-      ? const Color(0xffff713d)
-      : const Color(0xffff4b16);
-  Color get _redDeep => style == TagraMuqabalaStyle.amethystInferno
-      ? const Color(0xff8d2d1d)
-      : const Color(0xff8f160e);
-  Color get _gold => style == TagraMuqabalaStyle.amethystInferno
-      ? const Color(0xffffdfa0)
-      : const Color(0xffffcf55);
+  Color get _blue => switch (style) {
+        TagraMuqabalaStyle.blueFire => const Color(0xff00bfff),
+        TagraMuqabalaStyle.amethystInferno => const Color(0xffb66cff),
+        TagraMuqabalaStyle.sapphireCrimson => const Color(0xff458bff),
+        TagraMuqabalaStyle.emeraldAmber => const Color(0xff38e5a2),
+      };
+  Color get _blueDeep => switch (style) {
+        TagraMuqabalaStyle.blueFire => const Color(0xff07518b),
+        TagraMuqabalaStyle.amethystInferno => const Color(0xff51216f),
+        TagraMuqabalaStyle.sapphireCrimson => const Color(0xff123994),
+        TagraMuqabalaStyle.emeraldAmber => const Color(0xff075947),
+      };
+  Color get _red => switch (style) {
+        TagraMuqabalaStyle.blueFire => const Color(0xffff4b16),
+        TagraMuqabalaStyle.amethystInferno => const Color(0xffff713d),
+        TagraMuqabalaStyle.sapphireCrimson => const Color(0xffff3657),
+        TagraMuqabalaStyle.emeraldAmber => const Color(0xffffba47),
+      };
+  Color get _redDeep => switch (style) {
+        TagraMuqabalaStyle.blueFire => const Color(0xff8f160e),
+        TagraMuqabalaStyle.amethystInferno => const Color(0xff8d2d1d),
+        TagraMuqabalaStyle.sapphireCrimson => const Color(0xff840c33),
+        TagraMuqabalaStyle.emeraldAmber => const Color(0xff843c0b),
+      };
+  Color get _gold => switch (style) {
+        TagraMuqabalaStyle.amethystInferno => const Color(0xffffdfa0),
+        TagraMuqabalaStyle.sapphireCrimson => const Color(0xffffdc74),
+        TagraMuqabalaStyle.emeraldAmber => const Color(0xffffe6aa),
+        TagraMuqabalaStyle.blueFire => const Color(0xffffcf55),
+      };
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -307,8 +346,12 @@ class _TagraMuqabalaPainter extends CustomPainter {
     if (!backgroundOnly) {
       _paintPhotoFrames(canvas);
       _paintSideCrests(canvas);
-      _paintTitleBadge(canvas);
-      _paintVersusEmblem(canvas);
+      if (style._centerCrests) {
+        _paintRoyalCrests(canvas);
+      } else {
+        _paintTitleBadge(canvas);
+        _paintVersusEmblem(canvas);
+      }
       _paintNamePlates(canvas);
       _paintOuterFrame(canvas);
       _paintCornerAccents(canvas);
@@ -317,7 +360,15 @@ class _TagraMuqabalaPainter extends CustomPainter {
   }
 
   void _paintArenaBackground(Canvas canvas, Rect bounds) {
-    final backgroundColors = style == TagraMuqabalaStyle.amethystInferno
+    final backgroundColors = style._centerCrests
+        ? [
+            const Color(0xff080b17),
+            _blueDeep,
+            const Color(0xff0c101c),
+            _redDeep,
+            const Color(0xff180810),
+          ]
+        : style == TagraMuqabalaStyle.amethystInferno
         ? const [
             Color(0xff180d2b),
             Color(0xff32134b),
@@ -343,7 +394,9 @@ class _TagraMuqabalaPainter extends CustomPainter {
         ).createShader(bounds),
     );
 
-    final leftGlowColors = style == TagraMuqabalaStyle.amethystInferno
+    final usePaletteGlow =
+        style._centerCrests || style == TagraMuqabalaStyle.amethystInferno;
+    final leftGlowColors = usePaletteGlow
         ? [
             _blue.withOpacity(.60),
             _blue.withOpacity(.22),
@@ -354,7 +407,7 @@ class _TagraMuqabalaPainter extends CustomPainter {
             Color(0x44319bff),
             Color(0x00001938),
           ];
-    final rightGlowColors = style == TagraMuqabalaStyle.amethystInferno
+    final rightGlowColors = usePaletteGlow
         ? [
             _red.withOpacity(.60),
             _red.withOpacity(.22),
@@ -439,9 +492,7 @@ class _TagraMuqabalaPainter extends CustomPainter {
     _paintStadiumLights(
       canvas,
       const Offset(1336, 72),
-      style == TagraMuqabalaStyle.amethystInferno
-          ? _red
-          : const Color(0xffffb24b),
+      usePaletteGlow ? _red : const Color(0xffffb24b),
     );
     _paintSparks(canvas);
   }
@@ -675,8 +726,9 @@ class _TagraMuqabalaPainter extends CustomPainter {
   }
 
   void _paintSideCrests(Canvas canvas) {
-    _drawCrest(canvas, const Offset(305, 105), 'A', _blueDeep, _blue);
-    _drawCrest(canvas, const Offset(1143, 105), 'B', _redDeep, _red);
+    final x = style._centerCrests ? 160.0 : 305.0;
+    _drawCrest(canvas, Offset(x, 105), 'A', _blueDeep, _blue);
+    _drawCrest(canvas, Offset(_width - x, 105), 'B', _redDeep, _red);
   }
 
   void _drawCrest(
@@ -770,6 +822,164 @@ class _TagraMuqabalaPainter extends CustomPainter {
       ],
     );
     _drawGem(canvas, center.translate(0, 112), 18, accent);
+  }
+
+  void _paintRoyalCrests(Canvas canvas) {
+    _drawRoyalInsignia(canvas, const Offset(494, 84), _blue, facingRight: true);
+    _drawRoyalInsignia(canvas, const Offset(954, 84), _red, facingRight: false);
+
+    final rail = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(702, 157, 44, 754),
+      const Radius.circular(20),
+    );
+    canvas.drawRRect(
+      rail,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, _blue, _red, Colors.transparent],
+        ).createShader(rail.outerRect)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 15),
+    );
+
+    const title = Rect.fromLTWH(644, 283, 160, 269);
+    _drawRoyalShield(canvas, title);
+    _drawCrown(canvas, const Offset(724, 274), .95);
+    _drawText(
+      canvas, 'تگڑا', const Offset(724, 370), 60, _gold,
+      direction: TextDirection.rtl,
+    );
+    _drawText(
+      canvas, 'مقابلہ', const Offset(724, 441), 52, const Color(0xfffff6e0),
+      direction: TextDirection.rtl,
+    );
+    _drawGem(canvas, const Offset(724, 542), 19, _red);
+    _drawGem(canvas, const Offset(724, 597), 17, _blue);
+
+    const versus = Rect.fromLTWH(655, 641, 138, 173);
+    _drawRoyalShield(canvas, versus);
+    _drawText(canvas, 'VS', const Offset(724, 711), 78, _gold);
+    _drawGem(canvas, const Offset(724, 807), 16, _red);
+  }
+
+  void _drawRoyalShield(Canvas canvas, Rect rect) {
+    final center = rect.center.dx;
+    final path = Path()
+      ..moveTo(center, rect.top)
+      ..lineTo(rect.right, rect.top + 28)
+      ..lineTo(rect.right - 9, rect.bottom - 55)
+      ..quadraticBezierTo(
+        rect.right - 12, rect.bottom - 28, center, rect.bottom,
+      )
+      ..quadraticBezierTo(
+        rect.left + 12, rect.bottom - 28, rect.left + 9, rect.bottom - 55,
+      )
+      ..lineTo(rect.left, rect.top + 28)
+      ..close();
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_blueDeep, const Color(0xff090a14), _redDeep],
+        ).createShader(rect),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xff0b080f)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 20
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [_gold, const Color(0xff9f501c), _gold, const Color(0xffd18b36)],
+        ).createShader(rect)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 10
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  void _drawRoyalInsignia(
+    Canvas canvas,
+    Offset center,
+    Color accent, {
+    required bool facingRight,
+  }) {
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.scale(facingRight ? 1 : -1, 1);
+    final outline = style == TagraMuqabalaStyle.sapphireCrimson
+        // Angular lion profile with a faceted mane.
+        ? (Path()
+          ..moveTo(-108, 45)
+          ..lineTo(-88, 4)
+          ..lineTo(-114, 15)
+          ..lineTo(-77, -26)
+          ..lineTo(-36, -48)
+          ..lineTo(-45, -66)
+          ..lineTo(-12, -58)
+          ..lineTo(-1, -42)
+          ..lineTo(37, -33)
+          ..lineTo(49, -8)
+          ..lineTo(77, 0)
+          ..lineTo(62, 19)
+          ..lineTo(40, 20)
+          ..lineTo(56, 36)
+          ..quadraticBezierTo(27, 52, 3, 30)
+          ..quadraticBezierTo(-35, 63, -108, 45)
+          ..close())
+        // Swept feather crest around a central jewel.
+        : (Path()
+          ..moveTo(-113, -59)
+          ..quadraticBezierTo(-41, -49, -8, -4)
+          ..lineTo(35, -30)
+          ..lineTo(64, 3)
+          ..lineTo(32, 42)
+          ..quadraticBezierTo(-34, 63, -99, 22)
+          ..lineTo(-57, 32)
+          ..quadraticBezierTo(-95, 10, -111, -22)
+          ..lineTo(-60, 1)
+          ..close());
+    canvas.drawPath(
+      outline,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [accent, const Color(0xff101024), const Color(0xff713617)],
+        ).createShader(const Rect.fromLTWH(-113, -66, 190, 129)),
+    );
+    canvas.drawPath(
+      outline,
+      Paint()
+        ..color = _gold
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..strokeJoin = StrokeJoin.round,
+    );
+    for (var i = 0; i < 3; i++) {
+      final startY = -27.0 + i * 18;
+      final facet = Path()
+        ..moveTo(-69.0 + i * 6, startY)
+        ..quadraticBezierTo(-38, startY + 2, -9, startY + 22);
+      canvas.drawPath(
+        facet,
+        Paint()
+          ..color = accent
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+    _drawGem(canvas, const Offset(27, -7), 13, accent);
+    canvas.restore();
   }
 
   void _paintTitleBadge(Canvas canvas) {
@@ -958,7 +1168,9 @@ class _TagraMuqabalaPainter extends CustomPainter {
     _drawNamePlate(
       canvas,
       const Rect.fromLTWH(43, 944, 630, 96),
-      style == TagraMuqabalaStyle.amethystInferno
+      style._centerCrests
+          ? _blueDeep
+          : style == TagraMuqabalaStyle.amethystInferno
           ? const Color(0xff4b216f)
           : const Color(0xff063f78),
       _blue,
@@ -966,7 +1178,9 @@ class _TagraMuqabalaPainter extends CustomPainter {
     _drawNamePlate(
       canvas,
       const Rect.fromLTWH(775, 944, 630, 96),
-      style == TagraMuqabalaStyle.amethystInferno
+      style._centerCrests
+          ? _redDeep
+          : style == TagraMuqabalaStyle.amethystInferno
           ? const Color(0xff862b1b)
           : const Color(0xff790f0d),
       _red,
@@ -1244,20 +1458,22 @@ class _TagraMuqabalaPainter extends CustomPainter {
     double fontSize,
     Color color, {
     List<Shadow> shadows = const [],
+    TextDirection direction = TextDirection.ltr,
   }) {
+    final isUrdu = direction == TextDirection.rtl;
     final painter = TextPainter(
       text: TextSpan(
         text: value,
         style: TextStyle(
-          fontFamily: 'OswaldLocal',
+          fontFamily: isUrdu ? 'NotoNaskhArabic' : 'OswaldLocal',
           fontSize: fontSize,
           fontWeight: FontWeight.w900,
-          letterSpacing: 1.1,
+          letterSpacing: isUrdu ? 0 : 1.1,
           color: color,
           shadows: shadows,
         ),
       ),
-      textDirection: TextDirection.ltr,
+      textDirection: direction,
       textAlign: TextAlign.center,
     );
     painter.layout();

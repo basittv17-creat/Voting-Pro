@@ -174,6 +174,8 @@ void main() {
       'Tagra Muqabala — Amethyst Inferno': true,
       'Tagra Muqabla — Royal Thunder': true,
       'Tagra Muqabla — Emerald Fire': true,
+      'Sapphire vs Crimson': true,
+      'Emerald vs Amber': true,
     };
     var dedicated = false;
     for (final entry in templates.entries) {

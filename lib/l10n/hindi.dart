@@ -181,6 +181,8 @@ const hindiStrings = <String, String>{
   "Delete": "हटाएँ",
   "Add Sticker": "स्टिकर जोड़ें",
   "Royal Battle": "शाही मुकाबला",
+  "Sapphire vs Crimson": "नीलम बनाम सुर्ख़",
+  "Emerald vs Amber": "पन्ना बनाम अंबर",
   "Tagra Muqabla": "तगड़ा मुकाबला",
   "Metallic VS Battle": "मेटालिक मुकाबला",
   "Neon VS Duel": "नीऑन मुकाबला",

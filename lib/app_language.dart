@@ -257,6 +257,8 @@ class AppLanguage {
     "Delete": "حذف کریں",
     "Add Sticker": "اسٹیکر شامل کریں",
     "Royal Battle": "شاہی مقابلہ",
+    "Sapphire vs Crimson": "نیلم بمقابلہ سرخ",
+    "Emerald vs Amber": "زمرد بمقابلہ عنبری",
     "Tagra Muqabla": "تگڑا مقابلہ",
     "Metallic VS Battle": "میٹالک مقابلہ",
     "Neon VS Duel": "نیون مقابلہ",
