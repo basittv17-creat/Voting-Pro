@@ -14,6 +14,7 @@ import 'services/project_image.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'widgets/photo_background_settings.dart';
 import 'widgets/photo_scene.dart';
+import 'widgets/letter_artwork.dart';
 import 'widgets/procedural_frame_preview.dart';
 import 'widgets/side_label_artwork.dart';
 import 'widgets/tagra_sticker_artwork.dart';
@@ -3494,6 +3495,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                   : bStyleAssets)
                 (_assetOptionName(asset), asset),
             ],
+            artworkBuilder: LetterArtwork.new,
             isSelected: (asset) => letterOverlays.any(
               (item) =>
                   item.sideA == (options == _EditorOptions.aStyle) &&
@@ -5793,7 +5795,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               SizedBox(
                 height: 35,
                 width: 58,
-                child: FrameArtwork(asset, fit: BoxFit.contain, thumbnail: true),
+                child: LetterArtwork(asset),
               ),
               const SizedBox(height: 3),
               Text(
@@ -7378,11 +7380,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                                 border: Border.all(color: gold, width: 1.5),
                               )
                             : null,
-                        child: Image.asset(
-                          item.asset,
+                        child: SizedBox(
                           width: 110,
                           height: 110,
-                          fit: BoxFit.contain,
+                          child: LetterArtwork(item.asset),
                         ),
                       ),
                       if (selected)
