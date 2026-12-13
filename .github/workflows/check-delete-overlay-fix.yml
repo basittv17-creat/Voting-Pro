@@ -52,39 +52,38 @@ jobs:
           path: build/side-label-comparisons/side-label-comparisons.png
           if-no-files-found: error
 
-      - name: Verify all ten A-side letter styles are present and referenced
+      - name: Verify all twenty A/B vector letter styles and saved project compatibility
         shell: bash
         run: |
           set -euo pipefail
-          for style in $(seq -w 1 10); do
-            asset="assets/a_letter_styles/A_Style_${style}.png"
-            if [ ! -s "$asset" ]; then
-              echo "::error::Missing A-side letter style asset: $asset"
-              exit 1
-            fi
-            if ! grep -Fq "$asset" lib/main.dart; then
-              echo "::error::A-side letter style is not referenced in lib/main.dart: $asset"
-              exit 1
-            fi
+          test ! -e assets/a_letter_styles
+          test ! -e assets/b_letter_styles
+          if grep -Eq '^[[:space:]]*-[[:space:]]*assets/[ab]_letter_styles/' pubspec.yaml; then
+            echo "::error::Retired letter PNG folders are still bundled"
+            exit 1
+          fi
+          for side in a b; do
+            upper="${side^^}"
+            for style in $(seq -w 1 10); do
+              id="assets/${side}_letter_styles/${upper}_Style_${style}.png"
+              test -s "lib/widgets/letter_paths/${side}_style_${style}.dart"
+              grep -Fq "$id" lib/widgets/letter_paths.dart
+              grep -Fq "$id" lib/main.dart
+            done
           done
-          echo "All ten A-side letter styles exist and are referenced."
+          mkdir -p build/letter-comparisons/rendered build/letter-comparisons/original
+          git fetch --depth=1 origin 4e0e4debba5ab97790c6b48f2f98dcaa0a8fd04d
+          test "$(git rev-parse FETCH_HEAD)" = 4e0e4debba5ab97790c6b48f2f98dcaa0a8fd04d
+          git archive FETCH_HEAD assets/a_letter_styles assets/b_letter_styles | tar -x -C build/letter-comparisons/original
+          flutter test --dart-define=LETTER_OUTPUT=build/letter-comparisons/rendered test/letter_artwork_test.dart test/letter_smoke_test.dart
+          test "$(find build/letter-comparisons/rendered -type f -name '*.png' | wc -l)" -eq 20
 
-      - name: Verify all ten B-side letter styles are present and referenced
-        shell: bash
-        run: |
-          set -euo pipefail
-          for style in $(seq -w 1 10); do
-            asset="assets/b_letter_styles/B_Style_${style}.png"
-            if [ ! -s "$asset" ]; then
-              echo "::error::Missing B-side letter style asset: $asset"
-              exit 1
-            fi
-            if ! grep -Fq "$asset" lib/main.dart; then
-              echo "::error::B-side letter style is not referenced in lib/main.dart: $asset"
-              exit 1
-            fi
-          done
-          echo "All ten B-side letter styles exist and are referenced."
+      - name: Upload original and vector letter comparisons
+        uses: actions/upload-artifact@v4
+        with:
+          name: letter-style-comparisons
+          path: build/letter-comparisons/
+          if-no-files-found: error
 
       - name: Verify Tagra sticker rendering and selection
         run: flutter test test/tagra_sticker_artwork_test.dart test/poster_interaction_regression_test.dart
@@ -96,7 +95,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           source = Path("lib/main.dart").read_text()
-          start = source.find("Future<void> pick(bool sideA) async {")
+          start = source.find("Future<void> _usePickedPhoto(")
           end = source.find("\n  Future<Uint8List?> capturePosterWithoutControls()", start)
           if start < 0 or end < 0:
               raise SystemExit("::error::Could not locate the photo picker function.")
@@ -118,7 +117,7 @@ jobs:
               raise SystemExit(1)
           a_assignment = picker.index("a = newImageFile;")
           b_assignment = picker.index("b = newImageFile;")
-          if not (picker.index("if (sideA) {") < a_assignment < picker.index("} else {") < b_assignment):
+          if not (picker.index("if (sideA) {") < a_assignment < picker.index("} else {", a_assignment) < b_assignment):
               raise SystemExit("::error::A/B photo assignments are not isolated by side.")
           print("A/B photo replacement is side-specific; only the replaced side's crop/zoom is reset.")
           PY
