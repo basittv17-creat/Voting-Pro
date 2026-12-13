@@ -1715,6 +1715,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
         if (selectedReadyMadeTemplate == KingNumberOneTemplate.id) {
           canvasRatio = KingNumberOneTemplate.aspectRatio;
+          // Migrate only the old, unedited default letters.
+          if (!_templateANameEdited && aSideLabelText == 'A') {
+            aSideLabelText = 'E';
+          }
+          if (!_templateBNameEdited && bSideLabelText == 'M') {
+            bSideLabelText = 'P';
+          }
         }
         // Old saved projects may refer to templates no longer installed.
         // Return to the classic canvas without clearing either saved photo,
@@ -3030,8 +3037,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         selectedASideLabel = null;
         selectedBSideLabel = null;
         if (templateKey == KingNumberOneTemplate.id) {
-          if (!keepA) aSideLabelText = 'A';
-          if (!keepB) bSideLabelText = 'M';
+          if (!keepA) aSideLabelText = 'E';
+          if (!keepB) bSideLabelText = 'P';
         } else if (arena == null) {
           final neon = templateKey == 'neon_purple_showdown';
           final dartBattle = templateKey == 'dart_royal_emerald_battle';
