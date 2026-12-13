@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:integration_test/integration_test.dart';
+// ignore: depend_on_referenced_packages
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voting_pro/main.dart' as voting_pro;
@@ -13,6 +15,21 @@ import 'package:voting_pro/widgets/bg_remover_page.dart';
 import 'package:voting_pro/widgets/photo_scene.dart';
 import 'package:voting_pro/widgets/photo_background_settings.dart';
 import 'package:voting_pro/widgets/template_photo_viewport.dart';
+
+class _PhotoLayoutGallery extends ImagePickerPlatform {
+  XFile? next;
+  int opens = 0;
+
+  @override
+  Future<XFile?> getImageFromSource({
+    required ImageSource source,
+    ImagePickerOptions options = const ImagePickerOptions(),
+  }) async {
+    expect(source, ImageSource.gallery);
+    opens++;
+    return next;
+  }
+}
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -66,7 +83,11 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       'voting_pro_project_v1',
-      jsonEncode({'imageA': a.path, 'imageB': b.path}),
+      jsonEncode({
+        'imageA': a.path,
+        'imageB': b.path,
+        'showVs': true,
+      }),
     );
     await voting_pro.main();
     mark('app-main-returned');
@@ -251,6 +272,73 @@ void main() {
     expect(tester.getRect(normal), bounds);
     expect(find.byKey(const ValueKey('photo-selection-B')), findsNothing);
     await capture('photo-07-back-restored');
+
+    // Regression for the reported narrow portraits: return real fixture files
+    // through the gallery platform interface and exercise the production
+    // picker, storage, layout and Fit Photo action on the Android emulator.
+    final gallery = _PhotoLayoutGallery();
+    final previousPicker = ImagePickerPlatform.instance;
+    ImagePickerPlatform.instance = gallery;
+    try {
+      final dynamic editor = tester.state(find.byType(voting_pro.Editor));
+      for (final (side, width, height) in [
+        ('A', 180, 280),
+        ('B', 240, 300),
+      ]) {
+        final photo = img.Image(width: width, height: height);
+        for (final pixel in photo) {
+          pixel
+            ..r = pixel.x < 8 ? 255 : 48
+            ..g = pixel.y < 8 ? 255 : 180
+            ..b = pixel.y >= height - 8 ? 255 : 90;
+        }
+        final file = await File('${directory.path}/layout-$side.png')
+            .writeAsBytes(img.encodePng(photo));
+        gallery.next = XFile(file.path);
+        final other = side == 'A' ? 'B' : 'A';
+        final previousPath = pathOf(side);
+        final otherPath = pathOf(other);
+        await (editor.pick(side == 'A') as Future<void>);
+        await tester.pumpAndSettle();
+        expect(pathOf(side), isNot(previousPath));
+        expect(pathOf(other), otherPath);
+        final viewport =
+            tester.widget<TemplatePhotoViewport>(viewportFor(side));
+        expect(viewport.photoInsets.left, 4);
+        expect(viewport.photoInsets.right, 4);
+        expect(viewport.scale, 1);
+        expect(viewport.offset, Offset.zero);
+        final image = imageFor(side);
+        expect(tester.widget<Image>(image).fit, BoxFit.contain);
+        final aperture = tester.getRect(viewportFor(side));
+        final photoRect = tester.getRect(image);
+        expect(photoRect.width, closeTo(aperture.width - 8, .01));
+        final name = find.byKey(ValueKey('photo-name-strip-$side'));
+        expect(
+          photoRect.bottom,
+          lessThanOrEqualTo(tester.getRect(name).top - 3.9),
+        );
+        final fitted = applyBoxFit(
+          BoxFit.contain,
+          Size(width.toDouble(), height.toDouble()),
+          photoRect.size,
+        );
+        expect(fitted.source, Size(width.toDouble(), height.toDouble()));
+        await tap(action('Zoom In'));
+        await tap(action('Fit Photo'));
+        expect(
+          tester.widget<TemplatePhotoViewport>(viewportFor(side)).scale,
+          1,
+        );
+        expect(tester.getRect(image), photoRect);
+      }
+      expect(gallery.opens, 2);
+      await tap(back);
+      await capture('photo-11-gallery-full-width-fit');
+      mark('gallery-full-width-fit-verified');
+    } finally {
+      ImagePickerPlatform.instance = previousPicker;
+    }
 
     // Capture the real procedural painter on Android, not a generated
     // reference image. The two sheets expose every A/B scene for review.

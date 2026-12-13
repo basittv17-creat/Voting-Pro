@@ -12,6 +12,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voting_pro/app_language.dart';
 import 'package:voting_pro/main.dart';
+import 'package:voting_pro/widgets/template_photo_viewport.dart';
 
 class _Gallery extends ImagePickerPlatform {
   XFile? nextImage;
@@ -98,6 +99,21 @@ void main() {
     final photoB = photo('B');
     final originalPathA = path(photoA);
     final originalPathB = path(photoB);
+    // The default VS overlay must not steal a strip of either portrait.
+    // The name strip must not cover the bottom of the fitted photo.
+    for (final side in ['A', 'B']) {
+      final widget = tester.widget<TemplatePhotoViewport>(viewport(side));
+      expect(widget.photoInsets.left, 4);
+      expect(widget.photoInsets.right, 4);
+      expect(widget.scale, 1);
+      expect(widget.offset, Offset.zero);
+      expect(tester.widget<Image>(photo(side)).fit, BoxFit.contain);
+      final name = find.byKey(ValueKey('photo-name-strip-$side'));
+      expect(
+        tester.getRect(photo(side)).bottom,
+        lessThanOrEqualTo(tester.getRect(name).top - 3.9),
+      );
+    }
     final zoomIn = find.text('Zoom In');
     await tester.ensureVisible(zoomIn);
     for (var step = 0; step < 5; step++) {

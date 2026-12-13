@@ -6916,11 +6916,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   Widget photoSlot(bool sideA) {
     final file = sideA ? a : b;
     final label = sideA ? selectedASideLabel : selectedBSideLabel;
-    // Reserve space for the centered VS artwork when fitting each portrait.
+    // The VS emblem is a separate overlay, not part of either photo frame.
+    // Fit the entire portrait into the available width on both sides.
     const photoPadding = 4.0;
-    final innerPadding = showVs
-        ? _classicVsWidth / 2 + photoPadding
-        : photoPadding;
+    final nameStripHeight = label == null ? 32.0 : 42.0;
     final labelText = sideA ? aSideLabelText : bSideLabelText;
     final selected = file != null &&
         !isExportingPoster &&
@@ -6959,12 +6958,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               file: file,
               scale: _photoScales[sideA] ?? 1.0,
               offset: _photoOffsets[sideA] ?? Offset.zero,
-              // Reserve the name strip instead of hiding photo pixels behind it.
+              // Both the decorative and plain name strips occupy real space.
+              // Keep all original pixels visible at the default contain fit.
               photoInsets: EdgeInsets.fromLTRB(
-                sideA ? photoPadding : innerPadding,
                 photoPadding,
-                sideA ? innerPadding : photoPadding,
-                label == null ? photoPadding : 46,
+                photoPadding,
+                photoPadding,
+                nameStripHeight + photoPadding,
               ),
               minScale: 1.0,
               maxScale: 5.0,
@@ -7004,7 +7004,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             )),
           if (selected)
             Positioned(
-              top: 1, left: 1, right: 1, bottom: label == null ? 30 : 42,
+              top: 1, left: 1, right: 1, bottom: nameStripHeight,
               child: IgnorePointer(
                 child: CustomPaint(
                   key: ValueKey('photo-selection-${sideA ? "A" : "B"}'),
@@ -7014,8 +7014,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             ),
           if (label != null)
             Positioned(
-              left: 0, right: 0, bottom: 0, height: 42,
+              left: 0, right: 0, bottom: 0, height: nameStripHeight,
               child: GestureDetector(
+                key: ValueKey('photo-name-strip-${sideA ? "A" : "B"}'),
                 onTap: () => editSideLabelText(sideA),
                 onDoubleTap: () => setState(() {
                   if (sideA) { showASideLabelDelete = true; }
@@ -7070,16 +7071,25 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             )
           else
             Positioned(
-              left: 0, right: 0, bottom: 0,
+              left: 0, right: 0, bottom: 0, height: nameStripHeight,
               child: Container(
+                key: ValueKey('photo-name-strip-${sideA ? "A" : "B"}'),
                 color: sideA ? const Color(0xCCB40E1B) : const Color(0xCC087B37),
                 padding: const EdgeInsets.all(5),
                 child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
                   onTap: () => editSideLabelText(sideA),
-                  child: Text(
-                    labelText,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        labelText,
+                        maxLines: 1,
+                        softWrap: false,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontWeight: FontWeight.w900),
+                      ),
+                    ),
                   ),
                 ),
               ),
