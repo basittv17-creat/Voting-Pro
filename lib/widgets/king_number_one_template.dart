@@ -271,7 +271,7 @@ class KingNumberOnePainter extends CustomPainter {
     c.drawCircle(p, r + 1.5, Paint()..color = const Color(0xff8b4c00));
     c.drawCircle(p, r, Paint()..shader = ui.Gradient.radial(
       p - Offset(r * .3, r * .45), r * 1.6, [light,
-        ruby ? const Color(0xfff20b2d) : const Color(0xffe4f7ff), dark]));
+        ruby ? const Color(0xfff20b2d) : const Color(0xffe4f7ff), dark], [0, .5, 1]));
     for (var i = 0; i < 8; i++) {
       final a = i * math.pi / 4;
       final path = Path()
