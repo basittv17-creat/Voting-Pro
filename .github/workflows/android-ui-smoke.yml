@@ -44,6 +44,7 @@ jobs:
           cp pubspec.lock "$RUNNER_TEMP/pubspec.lock"
           flutter create . --platforms=android,web --project-name votingpro --org com.awasigogera --no-pub
           cp "$RUNNER_TEMP/pubspec.lock" pubspec.lock
+          python3 scripts/configure_android_edge_to_edge.py
           bash scripts/fetch_bg_remover_model.sh
           flutter pub get --enforce-lockfile
 

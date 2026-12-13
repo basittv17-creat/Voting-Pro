@@ -6,7 +6,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChrome, SystemUiMode, SystemUiOverlayStyle;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'services/project_files.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -56,6 +56,9 @@ enum _PhotoPanel { remover, backgrounds }
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (!kIsWeb && Platform.isAndroid) {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
   try {
     final prefs = await SharedPreferences.getInstance();
     AppLanguage.current = AppLanguage.normalize(prefs.getString(AppLanguage.preferenceKey));
@@ -78,8 +81,11 @@ class PosterApp extends StatelessWidget {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: dark),
       // Keep A/B poster geometry fixed when switching the interface language.
-      builder: (context, child) => Directionality(
-        textDirection: TextDirection.ltr, child: child!,
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Directionality(
+          textDirection: TextDirection.ltr, child: child!,
+        ),
       ),
       home: const SplashScreen(),
     ),
