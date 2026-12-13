@@ -43,6 +43,58 @@ void main() {
       expect(offset.dy, -50);
     });
 
+    test('zoom below fit permits safe movement in both axes', () {
+      const viewport = Size(200, 200);
+      const source = Size(100, 200);
+      final position = PhotoViewportGeometry.clampOffset(
+        viewportSize: viewport,
+        sourceSize: source,
+        scale: 0.5,
+        offset: const Offset(1000, -1000),
+      );
+      expect(position, const Offset(75, -50));
+      final visible = Alignment.center.inscribe(
+        PhotoViewportGeometry.fittedImageSize(source, viewport) * 0.5,
+        Offset.zero & viewport,
+      ).shift(position);
+      expect(visible.left, greaterThanOrEqualTo(0));
+      expect(visible.right, lessThanOrEqualTo(viewport.width));
+      expect(visible.top, greaterThanOrEqualTo(0));
+      expect(visible.bottom, lessThanOrEqualTo(viewport.height));
+    });
+
+    test('all zoomed edges remain reachable by panning', () {
+      for (final source in [
+        const Size(100, 400),
+        const Size(400, 100),
+        const Size(200, 200),
+      ]) {
+        const viewport = Size(200, 200);
+        const scale = 5.0;
+        final fitted =
+            PhotoViewportGeometry.fittedImageSize(source, viewport) * scale;
+        for (final sign in [-1.0, 1.0]) {
+          final pan = PhotoViewportGeometry.clampOffset(
+            viewportSize: viewport,
+            sourceSize: source,
+            scale: scale,
+            offset: Offset(sign * 10000, sign * 10000),
+          );
+          final rect = Alignment.center
+              .inscribe(fitted, Offset.zero & viewport)
+              .shift(pan);
+          if (fitted.width > viewport.width) {
+            expect(sign > 0 ? rect.left : rect.right,
+                sign > 0 ? 0 : viewport.width);
+          }
+          if (fitted.height > viewport.height) {
+            expect(sign > 0 ? rect.top : rect.bottom,
+                sign > 0 ? 0 : viewport.height);
+          }
+        }
+      }
+    });
+
     test('pinch zoom preserves the focal image point', () {
       final offset = PhotoViewportGeometry.anchoredOffset(
         viewportSize: const Size(200, 200),

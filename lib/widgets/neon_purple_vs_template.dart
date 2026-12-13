@@ -90,7 +90,7 @@ class _NeonPurpleVsTemplateState extends State<NeonPurpleVsTemplate> {
       photoInsets: sideA
           ? const EdgeInsets.fromLTRB(23, 20, 24, 34)
           : const EdgeInsets.fromLTRB(65, 20, 2, 34),
-      minScale: 0.65,
+      minScale: 0.5,
       maxScale: 7,
       interactive: !widget.preview && !widget.isExporting,
       selected: widget.selectedSideA == sideA,

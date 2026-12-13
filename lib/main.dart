@@ -1667,10 +1667,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         final photoScales = data['photoScales'];
         if (photoScales is Map) {
           if (!preservePhotoA) {
-            _photoScales[true] = (_projectNumber(photoScales['a']) ?? 1.0).clamp(1.0, 5.0).toDouble();
+            _photoScales[true] = (_projectNumber(photoScales['a']) ?? 1.0).clamp(0.5, 5.0).toDouble();
           }
           if (!preservePhotoB) {
-            _photoScales[false] = (_projectNumber(photoScales['b']) ?? 1.0).clamp(1.0, 5.0).toDouble();
+            _photoScales[false] = (_projectNumber(photoScales['b']) ?? 1.0).clamp(0.5, 5.0).toDouble();
           }
         }
         final photoOffsets = data['photoOffsets'];
@@ -1683,11 +1683,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (templatePhotoScales is Map) {
           if (!preservePhotoA) {
             _templatePhotoScales[true] =
-                (_projectNumber(templatePhotoScales['a']) ?? 1.0).clamp(0.65, 7.0).toDouble();
+                (_projectNumber(templatePhotoScales['a']) ?? 1.0).clamp(0.5, 8.0).toDouble();
           }
           if (!preservePhotoB) {
             _templatePhotoScales[false] =
-                (_projectNumber(templatePhotoScales['b']) ?? 1.0).clamp(0.65, 7.0).toDouble();
+                (_projectNumber(templatePhotoScales['b']) ?? 1.0).clamp(0.5, 8.0).toDouble();
           }
         }
         final templatePhotoOffsets = data['templatePhotoOffsets'];
@@ -2691,7 +2691,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               w * (sideA ? 75 : 60) / 1447,
               h * (sideA ? 94 : 82) / 1087,
             ),
-            minScale: 0.8,
+            minScale: 0.5,
             maxScale: 8,
             interactive: !preview && !isExportingPoster,
             selected: _selectedTemplatePhotoSideA == sideA,
@@ -2864,7 +2864,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               w * (sideA ? 40 : 31) / 1448,
               h * (sideA ? 74 : 75) / 1086,
             ),
-            minScale: 0.8,
+            minScale: 0.5,
             maxScale: 8,
             interactive: !preview && !isExportingPoster,
             selected: _selectedTemplatePhotoSideA == sideA,
@@ -6516,7 +6516,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   void _zoomPhoto(bool sideA, double factor) {
     final current = _photoScales[sideA] ?? 1;
     setState(() {
-      _photoScales[sideA] = (current * factor).clamp(1.0, 5.0).toDouble();
+      _photoScales[sideA] = (current * factor).clamp(0.5, 5.0).toDouble();
     });
   }
 
@@ -6558,7 +6558,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                   _textToolbarButton(
                     Icons.zoom_out,
                     'Zoom Out',
-                    scale <= 1 ? null : () => _zoomPhoto(sideA, 1 / 1.1),
+                    scale <= 0.5 ? null : () => _zoomPhoto(sideA, 1 / 1.1),
                     width: 58,
                   ),
                   _textToolbarButton(
@@ -6966,7 +6966,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 photoPadding,
                 nameStripHeight + photoPadding,
               ),
-              minScale: 1.0,
+              minScale: 0.5,
               maxScale: 5.0,
               filterQuality: FilterQuality.medium,
               interactive: !_textOwnsCanvasGestures && !isExportingPoster,
@@ -6983,6 +6983,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 _photoScales[sideA] = scale;
                 _photoOffsets[sideA] = offset;
                 _scheduleProjectSave();
+              },
+              // Publish the final gesture state to the toolbar. Without this,
+              // Fit Photo could send the old scale back to a locally zoomed view.
+              onTransformEnd: () {
+                if (mounted) setState(() {});
               },
               imageBuilder: _cutoutImageBuilder(sideA),
             )

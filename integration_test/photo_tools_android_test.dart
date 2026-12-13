@@ -302,6 +302,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(pathOf(side), isNot(previousPath));
         expect(pathOf(other), otherPath);
+        expect(
+          await File(pathOf(side)).readAsBytes(),
+          orderedEquals(await file.readAsBytes()),
+          reason: 'Gallery import must retain every original pixel',
+        );
         final viewport =
             tester.widget<TemplatePhotoViewport>(viewportFor(side));
         expect(viewport.photoInsets.left, 4);
@@ -325,6 +330,19 @@ void main() {
         );
         expect(fitted.source, Size(width.toDouble(), height.toDouble()));
         await tap(action('Zoom In'));
+        await tap(action('Fit Photo'));
+        await tap(action('Zoom Out'));
+        final smaller =
+            tester.widget<TemplatePhotoViewport>(viewportFor(side));
+        expect(smaller.scale, lessThan(1));
+        final beforePan = tester.getRect(image);
+        final gesture = await tester.startGesture(beforePan.center);
+        await gesture.moveBy(const Offset(20, 18));
+        await tester.pump();
+        await gesture.moveBy(const Offset(20, 18));
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(tester.getRect(image).center, isNot(beforePan.center));
         await tap(action('Fit Photo'));
         expect(
           tester.widget<TemplatePhotoViewport>(viewportFor(side)).scale,

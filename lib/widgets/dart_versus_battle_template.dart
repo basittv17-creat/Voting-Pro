@@ -80,7 +80,7 @@ class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
           const ColoredBox(color: Colors.black),
       scale: sideA ? scaleA : scaleB,
       offset: sideA ? offsetA : offsetB,
-      minScale: 0.65,
+      minScale: 0.5,
       maxScale: 7,
       interactive: !widget.preview && !widget.isExporting,
       selected: widget.selectedSideA == sideA,

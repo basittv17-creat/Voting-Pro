@@ -147,6 +147,24 @@ void main() {
     expect(path(photoA), keptA);
     expect(path(photoB), isNot(originalPathB));
     expect(find.byKey(const ValueKey('photo-selection-B')), findsOneWidget);
+    // Gallery import retains the original bytes rather than baking a crop.
+    expect(File(path(photoA)).readAsBytesSync(),
+        orderedEquals(File(replacement.path).readAsBytesSync()));
+    expect(File(path(photoB)).readAsBytesSync(),
+        orderedEquals(File(replacementB.path).readAsBytesSync()));
+    final zoomOut = find.text('Zoom Out');
+    await tester.ensureVisible(zoomOut);
+    await tester.tap(zoomOut);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TemplatePhotoViewport>(viewport('B')).scale,
+        lessThan(1));
+    final fitPhoto = find.text('Fit Photo');
+    await tester.ensureVisible(fitPhoto);
+    await tester.tap(fitPhoto);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TemplatePhotoViewport>(viewport('B')).scale, 1);
+    expect(tester.widget<TemplatePhotoViewport>(viewport('B')).offset,
+        Offset.zero);
     Future<Uint8List> exportPoster() async {
       final result = await tester.runAsync(() async {
         final capture =

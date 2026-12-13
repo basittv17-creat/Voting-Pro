@@ -136,7 +136,7 @@ class _TagraMuqabalaDartTemplateState
           const ColoredBox(color: Color(0xff171c27)),
       scale: sideA ? _scaleA : _scaleB,
       offset: sideA ? _offsetA : _offsetB,
-      minScale: 0.65,
+      minScale: 0.5,
       maxScale: 7,
       semanticLabel: 'Photo ' + (sideA ? 'A' : 'B'),
       interactive: !widget.preview && !widget.isExporting,

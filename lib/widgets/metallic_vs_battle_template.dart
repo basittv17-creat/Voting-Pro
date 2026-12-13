@@ -87,7 +87,7 @@ class _MetallicVsBattleTemplateState extends State<MetallicVsBattleTemplate> {
       photoInsets: sideA
           ? const EdgeInsets.fromLTRB(20, 35, 19, 35)
           : const EdgeInsets.fromLTRB(26, 29, 24, 29),
-      minScale: 0.65,
+      minScale: 0.5,
       maxScale: 7,
       interactive: !widget.preview && !widget.isExporting,
       selected: widget.selectedSideA == sideA,

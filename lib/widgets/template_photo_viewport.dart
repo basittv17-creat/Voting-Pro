@@ -21,8 +21,15 @@ class PhotoViewportGeometry {
     if (viewportSize.isEmpty || sourceSize.isEmpty) return Offset.zero;
     final safeScale = scale.isFinite ? math.max(0.0, scale) : 1.0;
     final fitted = fittedImageSize(sourceSize, viewportSize, fit: fit);
-    final maxX = math.max(0.0, (fitted.width * safeScale - viewportSize.width) / 2);
-    final maxY = math.max(0.0, (fitted.height * safeScale - viewportSize.height) / 2);
+    // Below the default full-image fit, allow positioning in the spare
+    // space without clipping any edge. Above it, allow every cropped edge
+    // to be brought back to the viewport boundary.
+    double travel(double image, double window) {
+      final overflow = image * safeScale - window;
+      return (safeScale < 1 ? overflow.abs() : math.max(0.0, overflow)) / 2;
+    }
+    final maxX = travel(fitted.width, viewportSize.width);
+    final maxY = travel(fitted.height, viewportSize.height);
     return Offset(
       offset.dx.clamp(-maxX, maxX).toDouble(),
       offset.dy.clamp(-maxY, maxY).toDouble(),
@@ -53,7 +60,7 @@ class TemplatePhotoViewport extends StatefulWidget {
     this.background,
     this.scale = 1,
     this.offset = Offset.zero,
-    this.minScale = 0.65,
+    this.minScale = 0.5,
     this.maxScale = 7,
     this.borderRadius = BorderRadius.zero,
     this.photoInsets = EdgeInsets.zero,
@@ -61,6 +68,7 @@ class TemplatePhotoViewport extends StatefulWidget {
     this.onPick,
     this.onSelected,
     this.onTransform,
+    this.onTransformEnd,
     this.selected = false,
     this.semanticLabel,
     this.interactive = true,
@@ -83,6 +91,7 @@ class TemplatePhotoViewport extends StatefulWidget {
   final VoidCallback? onPick;
   final VoidCallback? onSelected;
   final void Function(double scale, Offset offset)? onTransform;
+  final VoidCallback? onTransformEnd;
   final String? semanticLabel;
   final bool interactive;
   final bool selected;
@@ -298,6 +307,7 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
             });
             widget.onTransform!(nextScale, nextOffset);
           } : null,
+          onScaleEnd: canTransform ? (_) => widget.onTransformEnd?.call() : null,
           child: content,
         );
       }
