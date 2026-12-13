@@ -75,6 +75,39 @@ void main() {
     expect(alpha[15], 255);
   });
 
+  test('Large cutout keeps original dimensions, RGB and source opacity',
+      () async {
+    final original = img.Image(width: 3201, height: 25, numChannels: 4);
+    original.setPixelRgba(10, 10, 21, 101, 237, 128);
+    original.setPixelRgba(3190, 10, 174, 28, 99, 255);
+    final bytes = img.encodePng(original);
+    final prepared = await OfflineBgRemover.open(bytes, null);
+    final mask = Uint8List(prepared.width * prepared.height);
+    for (var y = 0; y < prepared.height; y++) {
+      mask.fillRange(
+          y * prepared.width, y * prepared.width + prepared.width ~/ 2, 255);
+    }
+    final png = await OfflineBgRemover.composeCutout(
+      bytes,
+      mask,
+      prepared.width,
+      prepared.height,
+    );
+    final output = img.decodePng(png)!;
+    expect((output.width, output.height), (3201, 25));
+    final kept = output.getPixel(10, 10);
+    expect((kept.r, kept.g, kept.b, kept.a), (21, 101, 237, 128));
+    final erased = output.getPixel(3190, 10);
+    expect((erased.r, erased.g, erased.b, erased.a), (174, 28, 99, 0));
+    final preview = await OfflineBgRemover.composeBrushPreview(
+      prepared.brushPreview,
+      mask,
+      prepared.width,
+      prepared.height,
+    );
+    expect(img.decodePng(preview)!.width, 480);
+  });
+
   test('Offline PNG composition produces correct transparent alpha', () async {
     final source = img.Image(width: 2, height: 1, numChannels: 4);
     source.setPixelRgba(0, 0, 255, 0, 0, 255);

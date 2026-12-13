@@ -25,6 +25,22 @@ class OfflineBgRemover {
   ) =>
       compute(_composeImage, <Object>[sourcePng, alpha]);
 
+  static Future<Uint8List> composeCutout(
+    Uint8List original,
+    Uint8List alpha,
+    int maskWidth,
+    int maskHeight,
+  ) =>
+      compute(_composeCutout, (original, alpha, maskWidth, maskHeight, false));
+
+  static Future<Uint8List> composeBrushPreview(
+    Uint8List preview,
+    Uint8List alpha,
+    int maskWidth,
+    int maskHeight,
+  ) =>
+      compute(_composeCutout, (preview, alpha, maskWidth, maskHeight, true));
+
   /// MediaPipe's selfie segmentation graph uses the [0,1] float range.
   static double normalizeMediaPipeChannel(double channel) =>
       (channel / 255.0).clamp(0.0, 1.0).toDouble();
@@ -37,7 +53,12 @@ class OfflineBgRemover {
     int height,
   ) async {
     final model = await rootBundle.load(modelAsset);
-    return compute(_inferMask, (model.buffer.asUint8List(model.offsetInBytes, model.lengthInBytes), sourcePng, width, height));
+    return compute(_inferMask, (
+      model.buffer.asUint8List(model.offsetInBytes, model.lengthInBytes),
+      sourcePng,
+      width,
+      height
+    ));
   }
 
   static Uint8List _inferMask((Uint8List, Uint8List, int, int) inputData) {
@@ -61,19 +82,24 @@ class OfflineBgRemover {
       final w = inputShape[2];
       final h = inputShape[1];
       final small = img.copyResize(
-        image, width: w, height: h, interpolation: img.Interpolation.linear,
+        image,
+        width: w,
+        height: h,
+        interpolation: img.Interpolation.linear,
       );
       // MediaPipe ImageToTensorCalculator feeds the model RGB in [0, 1].
       // Feeding [-1, 1] here corrupts the person-mask predictions.
       final input = <List<List<List<double>>>>[
-        List.generate(h, (y) => List.generate(w, (x) {
-          final px = small.getPixel(x, y);
-          return <double>[
-            normalizeMediaPipeChannel(px.r.toDouble()),
-            normalizeMediaPipeChannel(px.g.toDouble()),
-            normalizeMediaPipeChannel(px.b.toDouble()),
-          ];
-        })),
+        List.generate(
+            h,
+            (y) => List.generate(w, (x) {
+                  final px = small.getPixel(x, y);
+                  return <double>[
+                    normalizeMediaPipeChannel(px.r.toDouble()),
+                    normalizeMediaPipeChannel(px.g.toDouble()),
+                    normalizeMediaPipeChannel(px.b.toDouble()),
+                  ];
+                })),
       ];
       final shape = interpreter.getOutputTensor(0).shape;
       if (shape.first != 1 || (shape.length != 4 && shape.length != 3)) {
@@ -86,11 +112,15 @@ class OfflineBgRemover {
         throw StateError('Unexpected segmentation channels: $channels');
       }
       final Object output = shape.length == 4
-          ? [List.generate(
-              mh, (_) => List.generate(
-                mw, (_) => List<double>.filled(channels, 0),
-              ),
-            )]
+          ? [
+              List.generate(
+                mh,
+                (_) => List.generate(
+                  mw,
+                  (_) => List<double>.filled(channels, 0),
+                ),
+              )
+            ]
           : [List.generate(mh, (_) => List<double>.filled(mw, 0))];
       interpreter.run(input, output);
       final dynamic values = output;
@@ -103,8 +133,8 @@ class OfflineBgRemover {
                   : (values[0][y][x] as num).toDouble())
               : (values[0][y][x][1] as num).toDouble();
           // Feather the hard edge; keep small uncertain areas manually editable.
-          result[y * mw + x] = ((value - 0.12) / 0.76)
-              .clamp(0.0, 1.0).toDouble();
+          result[y * mw + x] =
+              ((value - 0.12) / 0.76).clamp(0.0, 1.0).toDouble();
         }
       }
       final alpha = resizeSoftMask(result, mw, mh, width, height);
@@ -122,7 +152,8 @@ class OfflineBgRemover {
   static void refineSoftEdges(Uint8List mask, img.Image source) {
     final width = source.width;
     final height = source.height;
-    if (mask.length != width * height) throw const FormatException('Mask size mismatch');
+    if (mask.length != width * height)
+      throw const FormatException('Mask size mismatch');
     final original = Uint8List.fromList(mask);
     for (var y = 1; y < height - 1; y++) {
       for (var x = 1; x < width - 1; x++) {
@@ -131,14 +162,16 @@ class OfflineBgRemover {
         if (value < 8 || value > 247) continue;
         final center = source.getPixel(x, y);
         double sum = value * 4.0, weights = 4;
-        for (final (dx,dy) in const [(-1,0),(1,0),(0,-1),(0,1)]) {
-          final neighbor = source.getPixel(x+dx,y+dy);
-          final distance = (center.r-neighbor.r).abs() + (center.g-neighbor.g).abs() + (center.b-neighbor.b).abs();
+        for (final (dx, dy) in const [(-1, 0), (1, 0), (0, -1), (0, 1)]) {
+          final neighbor = source.getPixel(x + dx, y + dy);
+          final distance = (center.r - neighbor.r).abs() +
+              (center.g - neighbor.g).abs() +
+              (center.b - neighbor.b).abs();
           final weight = 1 / (1 + distance / 24);
-          sum += original[i+dy*width+dx]*weight;
+          sum += original[i + dy * width + dx] * weight;
           weights += weight;
         }
-        mask[i] = (sum/weights).round();
+        mask[i] = (sum / weights).round();
       }
     }
   }
@@ -152,8 +185,10 @@ class OfflineBgRemover {
     int targetWidth,
     int targetHeight,
   ) {
-    if (sourceWidth < 1 || sourceHeight < 1 ||
-        targetWidth < 1 || targetHeight < 1 ||
+    if (sourceWidth < 1 ||
+        sourceHeight < 1 ||
+        targetWidth < 1 ||
+        targetHeight < 1 ||
         source.length != sourceWidth * sourceHeight) {
       throw const FormatException('Invalid segmentation mask dimensions');
     }
@@ -175,8 +210,7 @@ class OfflineBgRemover {
         final bottom = source[y1 * sourceWidth + x0] * (1 - dx) +
             source[y1 * sourceWidth + x1] * dx;
         final value = top * (1 - dy) + bottom * dy;
-        alpha[y * targetWidth + x] =
-            (value.clamp(0.0, 1.0) * 255).round();
+        alpha[y * targetWidth + x] = (value.clamp(0.0, 1.0) * 255).round();
       }
     }
     return alpha;
@@ -185,8 +219,12 @@ class OfflineBgRemover {
   /// Draw an anti-aliased circular manual brush into the alpha mask.
   /// Brush coordinates and radius are expressed in image pixels.
   static void brush(
-    Uint8List alpha, int width, int height,
-    double cx, double cy, double radius, {
+    Uint8List alpha,
+    int width,
+    int height,
+    double cx,
+    double cy,
+    double radius, {
     required bool erase,
   }) {
     final r = math.max(radius, 1.0);
@@ -204,79 +242,138 @@ class OfflineBgRemover {
         final i = y * width + x;
         alpha[i] = erase
             ? (alpha[i] * (1 - coverage)).round().clamp(0, 255)
-            : (alpha[i] + (255 - alpha[i]) * coverage)
-                .round().clamp(0, 255);
+            : (alpha[i] + (255 - alpha[i]) * coverage).round().clamp(0, 255);
       }
     }
   }
 }
 
-img.Image _preparePixels(Uint8List bytes) {
+img.Image _decodeOriented(Uint8List bytes) {
   final decoded = img.decodeImage(bytes);
   if (decoded == null) throw const FormatException('Unsupported image format');
-  final oriented = img.bakeOrientation(decoded);
-  final maxSide = math.max(oriented.width, oriented.height);
-  final picture = maxSide > 1600
-      ? img.copyResize(
-          oriented,
-          // Preserve at least one pixel for extreme portrait/wide photos.
-          width: math.max(1, (oriented.width * 1600 / maxSide).round()),
-          height: math.max(1, (oriented.height * 1600 / maxSide).round()),
-          interpolation: img.Interpolation.linear,
-        )
-      : oriented;
-  return picture;
+  final orientation = decoded.exif.imageIfd.orientation;
+  return orientation == null || orientation == 1
+      ? decoded
+      : img.bakeOrientation(decoded);
 }
 
-Uint8List _prepareImage(Uint8List bytes) => img.encodePng(_preparePixels(bytes));
+img.Image _resizeForEditor(img.Image image, int maxLength) {
+  final maxSide = math.max(image.width, image.height);
+  if (maxSide <= maxLength) return image;
+  return img.copyResize(
+    image,
+    width: math.max(1, (image.width * maxLength / maxSide).round()),
+    height: math.max(1, (image.height * maxLength / maxSide).round()),
+    interpolation: img.Interpolation.linear,
+  );
+}
+
+Uint8List _prepareImage(Uint8List bytes) =>
+    img.encodePng(_resizeForEditor(_decodeOriented(bytes), 1600));
 
 typedef PreparedCutout = ({
-  Uint8List source, Uint8List preview, Uint8List mask, int width, int height,
+  Uint8List source,
+  Uint8List preview,
+  Uint8List brushPreview,
+  Uint8List mask,
+  int width,
+  int height,
 });
 
 PreparedCutout _openCutout((Uint8List, Uint8List?) files) {
-  final original = _preparePixels(files.$1);
-  final source = img.encodePng(original);
+  final original = _resizeForEditor(_decodeOriented(files.$1), 1600);
+  final source = img.encodePng(original, level: 1);
+  final brushPreview = math.max(original.width, original.height) <= 480
+      ? source
+      : img.encodePng(_resizeForEditor(original, 480), level: 1);
   final count = original.width * original.height;
   final mask = Uint8List(count)..fillRange(0, count, 255);
   var preview = source;
   final applied = files.$2;
   if (applied != null) {
-    final cutout = _preparePixels(applied);
+    final cutout = _resizeForEditor(_decodeOriented(applied), 1600);
     if (cutout.width == original.width && cutout.height == original.height) {
-      preview = img.encodePng(cutout);
+      preview = img.encodePng(cutout, level: 1);
       for (var y = 0; y < original.height; y++) {
         for (var x = 0; x < original.width; x++) {
-          final alpha = original.getPixel(x, y).a;
+          final alpha = original.getPixel(x, y).aNormalized;
           if (alpha != 0) {
             mask[y * original.width + x] =
-                (cutout.getPixel(x, y).a * 255 / alpha).round().clamp(0, 255);
+                (cutout.getPixel(x, y).aNormalized * 255 / alpha)
+                    .round()
+                    .clamp(0, 255);
           }
         }
       }
     }
   }
-  return (source: source, preview: preview, mask: mask,
-      width: original.width, height: original.height);
+  return (
+    source: source,
+    preview: preview,
+    brushPreview: brushPreview,
+    mask: mask,
+    width: original.width,
+    height: original.height
+  );
 }
 
 Uint8List _composeImage(List<Object> parts) {
-  final png = parts[0] as Uint8List;
+  final picture = img.decodeImage(parts[0] as Uint8List);
   final alpha = parts[1] as Uint8List;
-  final picture = img.decodeImage(png);
   if (picture == null || alpha.length != picture.width * picture.height) {
     throw const FormatException('Mask size does not match image');
   }
-  final output = img.Image(
-    width: picture.width, height: picture.height, numChannels: 4,
-  );
-  for (var y = 0; y < picture.height; y++) {
-    for (var x = 0; x < picture.width; x++) {
-      final pixel = picture.getPixel(x, y);
-      final a = (pixel.a.toDouble() * alpha[y * picture.width + x] / 255)
-          .round().clamp(0, 255);
-      output.setPixelRgba(x, y, pixel.r, pixel.g, pixel.b, a);
+  return _applyAlpha(picture, alpha, picture.width, picture.height, level: 1);
+}
+
+Uint8List _composeCutout((Uint8List, Uint8List, int, int, bool) input) {
+  final (bytes, alpha, width, height, preview) = input;
+  if (width < 1 || height < 1 || alpha.length != width * height) {
+    throw const FormatException('Invalid mask dimensions');
+  }
+  return _applyAlpha(_decodeOriented(bytes), alpha, width, height,
+      level: preview ? 1 : 3);
+}
+
+Uint8List _applyAlpha(img.Image picture, Uint8List mask, int width, int height,
+    {required int level}) {
+  // Reuse decoded storage for RGBA sources and preserve their color depth.
+  final output = picture.numChannels == 4 && !picture.hasPalette
+      ? picture
+      : picture.convert(numChannels: 4);
+  final resize = width != output.width || height != output.height;
+  final x0 = Int32List(output.width);
+  final x1 = Int32List(output.width);
+  final weights = Float64List(output.width);
+  if (resize) {
+    for (var x = 0; x < output.width; x++) {
+      final mapped =
+          ((x + 0.5) * width / output.width - 0.5).clamp(0.0, width - 1.0);
+      x0[x] = mapped.floor();
+      x1[x] = math.min(x0[x] + 1, width - 1);
+      weights[x] = mapped - x0[x];
     }
   }
-  return Uint8List.fromList(img.encodePng(output));
+  for (final pixel in output) {
+    final x = pixel.x;
+    final y = pixel.y;
+    double alpha;
+    if (resize) {
+      final mapped =
+          ((y + 0.5) * height / output.height - 0.5).clamp(0.0, height - 1.0);
+      final y0 = mapped.floor();
+      final y1 = math.min(y0 + 1, height - 1);
+      final dy = mapped - y0;
+      final dx = weights[x];
+      final top =
+          mask[y0 * width + x0[x]] * (1 - dx) + mask[y0 * width + x1[x]] * dx;
+      final bottom =
+          mask[y1 * width + x0[x]] * (1 - dx) + mask[y1 * width + x1[x]] * dx;
+      alpha = top * (1 - dy) + bottom * dy;
+    } else {
+      alpha = mask[y * width + x].toDouble();
+    }
+    pixel.a = (pixel.a * alpha / 255).round();
+  }
+  return img.encodePng(output, level: level);
 }
