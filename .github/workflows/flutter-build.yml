@@ -228,7 +228,9 @@ jobs:
           if-no-files-found: error
 
       - name: Build Web
-        run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+        run: |
+          bash scripts/fetch_web_segmentation_runtime.sh
+          flutter build web --release --base-href "/${{ github.event.repository.name }}/"
 
       - name: Add Privacy Policy page
         run: cp docs/privacy-policy.html build/web/privacy-policy.html

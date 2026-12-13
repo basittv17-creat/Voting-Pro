@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:image/image.dart' as img;
 import '../app_language.dart';
+import '../services/web_segmentation_stub.dart'
+    if (dart.library.js_interop) '../services/web_segmentation.dart';
 import 'editor_options_panel.dart';
 import 'photo_scene.dart';
 
-bool _hasPhotoTransparency(Uint8List bytes) {
-  final image = img.decodeImage(bytes);
+Future<bool> _hasPhotoTransparency(Uint8List bytes) async {
+  final image = kIsWeb ? await decodeBrowserPhoto(bytes) : img.decodeImage(bytes);
   if (image == null) throw const FormatException('Could not decode photo');
   if (!image.hasPalette && !image.hasAlpha) return false;
   return image.any((pixel) => pixel.a < pixel.maxChannelValue);

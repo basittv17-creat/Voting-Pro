@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -5,6 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_litert/flutter_litert.dart';
 import 'package:image/image.dart' as img;
+
+import 'web_segmentation_stub.dart'
+    if (dart.library.js_interop) 'web_segmentation.dart';
 
 /// All processing is local to the device. No upload, account, API or network.
 class OfflineBgRemover {
@@ -53,12 +57,24 @@ class OfflineBgRemover {
     int height,
   ) async {
     final model = await rootBundle.load(modelAsset);
-    return compute(_inferMask, (
-      model.buffer.asUint8List(model.offsetInBytes, model.lengthInBytes),
-      sourcePng,
-      width,
-      height
-    ));
+    final bytes =
+        model.buffer.asUint8List(model.offsetInBytes, model.lengthInBytes);
+    if (kIsWeb) {
+      final confidence = await segmentPhotoOnWeb(bytes, sourcePng);
+      final photo = await decodeBrowserPhoto(sourcePng);
+      if (confidence.length != photo.width * photo.height) {
+        throw const FormatException('Invalid segmentation mask dimensions');
+      }
+      for (var index = 0; index < confidence.length; index++) {
+        confidence[index] = _foregroundConfidence(confidence[index]);
+      }
+      final alpha =
+          resizeSoftMask(confidence, photo.width, photo.height, width, height);
+      if (photo.width == width && photo.height == height)
+        refineSoftEdges(alpha, photo);
+      return alpha;
+    }
+    return compute(_inferMask, (bytes, sourcePng, width, height));
   }
 
   static Uint8List _inferMask((Uint8List, Uint8List, int, int) inputData) {
@@ -134,8 +150,7 @@ class OfflineBgRemover {
                   : (values[0][y][x] as num).toDouble())
               : (values[0][y][x][1] as num).toDouble();
           // Feather the hard edge; keep small uncertain areas manually editable.
-          result[y * mw + x] =
-              ((value - 0.12) / 0.76).clamp(0.0, 1.0).toDouble();
+          result[y * mw + x] = _foregroundConfidence(value);
         }
       }
       final alpha = resizeSoftMask(result, mw, mh, width, height);
@@ -147,6 +162,9 @@ class OfflineBgRemover {
       interpreter.close();
     }
   }
+
+  static double _foregroundConfidence(double value) =>
+      ((value - 0.12) / 0.76).clamp(0.0, 1.0).toDouble();
 
   /// Smooth only uncertain model edges. Neighbours across a strong RGB
   /// boundary have little influence on the hair or clothing pixel being refined.
@@ -269,8 +287,18 @@ img.Image _resizeForEditor(img.Image image, int maxLength) {
   );
 }
 
-Uint8List _prepareImage(Uint8List bytes) =>
-    img.encodePng(_resizeForEditor(_decodeOriented(bytes), 1600));
+FutureOr<img.Image> _decodePhoto(Uint8List bytes) {
+  if (kIsWeb) return decodeBrowserPhoto(bytes);
+  return _decodeOriented(bytes);
+}
+
+FutureOr<Uint8List> _encodePhoto(img.Image image, {required int level}) {
+  if (kIsWeb) return encodeBrowserPhoto(image);
+  return img.encodePng(image, level: level);
+}
+
+Future<Uint8List> _prepareImage(Uint8List bytes) async =>
+    _encodePhoto(_resizeForEditor(await _decodePhoto(bytes), 1600), level: 1);
 
 typedef PreparedCutout = ({
   Uint8List source,
@@ -281,20 +309,20 @@ typedef PreparedCutout = ({
   int height,
 });
 
-PreparedCutout _openCutout((Uint8List, Uint8List?) files) {
-  final original = _resizeForEditor(_decodeOriented(files.$1), 1600);
-  final source = img.encodePng(original, level: 1);
+Future<PreparedCutout> _openCutout((Uint8List, Uint8List?) files) async {
+  final original = _resizeForEditor(await _decodePhoto(files.$1), 1600);
+  final source = await _encodePhoto(original, level: 1);
   final brushPreview = math.max(original.width, original.height) <= 480
       ? source
-      : img.encodePng(_resizeForEditor(original, 480), level: 1);
+      : await _encodePhoto(_resizeForEditor(original, 480), level: 1);
   final count = original.width * original.height;
   final mask = Uint8List(count)..fillRange(0, count, 255);
   var preview = source;
   final applied = files.$2;
   if (applied != null) {
-    final cutout = _resizeForEditor(_decodeOriented(applied), 1600);
+    final cutout = _resizeForEditor(await _decodePhoto(applied), 1600);
     if (cutout.width == original.width && cutout.height == original.height) {
-      preview = img.encodePng(cutout, level: 1);
+      preview = await _encodePhoto(cutout, level: 1);
       for (var y = 0; y < original.height; y++) {
         for (var x = 0; x < original.width; x++) {
           final alpha = original.getPixel(x, y).aNormalized;
@@ -318,26 +346,30 @@ PreparedCutout _openCutout((Uint8List, Uint8List?) files) {
   );
 }
 
-Uint8List _composeImage(List<Object> parts) {
-  final picture = img.decodeImage(parts[0] as Uint8List);
+Future<Uint8List> _composeImage(List<Object> parts) async {
+  final picture = await _decodePhoto(parts[0] as Uint8List);
   final alpha = parts[1] as Uint8List;
-  if (picture == null || alpha.length != picture.width * picture.height) {
+  if (alpha.length != picture.width * picture.height) {
     throw const FormatException('Mask size does not match image');
   }
-  return _applyAlpha(picture, alpha, picture.width, picture.height, level: 1);
+  final pixels = _applyAlpha(picture, alpha, picture.width, picture.height);
+  return _encodePhoto(pixels, level: 1);
 }
 
-Uint8List _composeCutout((Uint8List, Uint8List, int, int, bool) input) {
+Future<Uint8List> _composeCutout(
+  (Uint8List, Uint8List, int, int, bool) input,
+) async {
   final (bytes, alpha, width, height, preview) = input;
   if (width < 1 || height < 1 || alpha.length != width * height) {
     throw const FormatException('Invalid mask dimensions');
   }
-  return _applyAlpha(_decodeOriented(bytes), alpha, width, height,
+  final picture = await _decodePhoto(bytes);
+  return _encodePhoto(_applyAlpha(picture, alpha, width, height),
       level: preview ? 1 : 3);
 }
 
-Uint8List _applyAlpha(img.Image picture, Uint8List mask, int width, int height,
-    {required int level}) {
+img.Image _applyAlpha(
+    img.Image picture, Uint8List mask, int width, int height) {
   // Reuse decoded storage for RGBA sources and preserve their color depth.
   final output = picture.numChannels == 4 && !picture.hasPalette
       ? picture
@@ -380,5 +412,5 @@ Uint8List _applyAlpha(img.Image picture, Uint8List mask, int width, int height,
       pixel.a = (pixel.a * alpha / 255).round();
     }
   }
-  return img.encodePng(output, level: level);
+  return output;
 }

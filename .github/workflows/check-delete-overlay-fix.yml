@@ -294,7 +294,9 @@ jobs:
           retention-days: 7
 
       - name: Build Web
-        run: flutter build web --release
+        run: |
+          bash scripts/fetch_web_segmentation_runtime.sh
+          flutter build web --release
 
       - name: Verify B-side name editing in ready-made template
         shell: bash
