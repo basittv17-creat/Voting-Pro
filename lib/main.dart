@@ -29,6 +29,7 @@ import 'package:screenshot/screenshot.dart';
 import 'widgets/neon_purple_vs_template.dart';
 import 'widgets/metallic_vs_battle_template.dart';
 import 'widgets/dart_versus_battle_template.dart';
+import 'widgets/king_number_one_template.dart';
 import 'widgets/tagra_muqabala_dart_template.dart';
 import 'widgets/tagra_arena.dart';
 import 'widgets/template_photo_viewport.dart';
@@ -471,6 +472,16 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       name: 'Emerald vs Amber',
       base: Color(0xFF062D26),
       accent: Color(0xFFFFBB43),
+      frame: '',
+      aLabel: '',
+      bLabel: '',
+      vs: '',
+    ),
+    (
+      key: 'king_number_one',
+      name: 'King Number One',
+      base: Color(0xFF031128),
+      accent: Color(0xFFFFD45C),
       frame: '',
       aLabel: '',
       bLabel: '',
@@ -1702,6 +1713,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           }
         }
 
+        if (selectedReadyMadeTemplate == KingNumberOneTemplate.id) {
+          canvasRatio = KingNumberOneTemplate.aspectRatio;
+        }
         // Old saved projects may refer to templates no longer installed.
         // Return to the classic canvas without clearing either saved photo,
         // text, or any data for templates that still exist.
@@ -2530,6 +2544,28 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   }
 
   Widget _buildReadyMadeTemplateArtwork({bool preview = false}) {
+    if (selectedReadyMadeTemplate == KingNumberOneTemplate.id) {
+      return KingNumberOneTemplate(
+        photoA: a,
+        photoB: b,
+        nameA: aSideLabelText,
+        nameB: bSideLabelText,
+        preview: preview,
+        isExporting: isExportingPoster,
+        scales: _templatePhotoScales,
+        offsets: _templatePhotoOffsets,
+        photoBackgroundBuilder: (sideA) => _templatePhotoBackground(
+          sideA,
+          fallback: CustomPaint(painter: KingRadiancePainter(sideA)),
+        ),
+        photoImageBuilder: preview ? null : _cutoutImageBuilder,
+        selectedSideA: _selectedTemplatePhotoSideA,
+        onPickPhoto: pick,
+        onEditName: editSideLabelText,
+        onPhotoSelected: _selectTemplatePhoto,
+        onPhotoTransform: _transformTemplatePhoto,
+      );
+    }
     final arena = TagraArena.fromId(selectedReadyMadeTemplate);
     if (arena != null) {
       return TagraArenaPoster(
@@ -2982,15 +3018,21 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           dartTagra ||
           templateKey == 'neon_purple_showdown' ||
           templateKey == 'metallic_vs_battle' ||
-          templateKey == 'dart_royal_emerald_battle' || arena != null) {
+          templateKey == 'dart_royal_emerald_battle' ||
+          templateKey == KingNumberOneTemplate.id || arena != null) {
         selectedReadyMadeTemplate = templateKey;
-        canvasRatio = templateKey == 'tagra_muqabla' ? 1447 / 1087 : 4 / 3;
+        canvasRatio = templateKey == KingNumberOneTemplate.id
+            ? KingNumberOneTemplate.aspectRatio
+            : templateKey == 'tagra_muqabla' ? 1447 / 1087 : 4 / 3;
         background = dark;
         frameWidth = 0;
         selectedStylishFrame = null;
         selectedASideLabel = null;
         selectedBSideLabel = null;
-        if (arena == null) {
+        if (templateKey == KingNumberOneTemplate.id) {
+          if (!keepA) aSideLabelText = 'A';
+          if (!keepB) bSideLabelText = 'M';
+        } else if (arena == null) {
           final neon = templateKey == 'neon_purple_showdown';
           final dartBattle = templateKey == 'dart_royal_emerald_battle';
           if (!keepA) {
@@ -3043,6 +3085,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         urdu: AppLanguage.isUrdu,
         artworkCacheWidth: cacheWidth,
       );
+    }
+    if (template.key == KingNumberOneTemplate.id) {
+      return const KingNumberOneTemplate(preview: true, isExporting: true);
     }
     final isRoyal = template.key == 'royal_a_vs_b_battle';
     final isTagra = template.key == 'tagra_muqabla';

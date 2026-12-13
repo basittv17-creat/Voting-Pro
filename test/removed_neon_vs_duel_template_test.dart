@@ -111,7 +111,7 @@ void main() {
   });
 
   testWidgets(
-    'All sixteen available templates can be selected from the gallery',
+    'All seventeen available templates can be selected from the gallery',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(const MaterialApp(home: Editor()));
@@ -134,6 +134,7 @@ void main() {
         'Tagra Muqabla — Emerald Fire': true,
         'Sapphire vs Crimson': true,
         'Emerald vs Amber': true,
+        'King Number One': true,
       };
       const newStyles = {
         'Sapphire vs Crimson': TagraMuqabalaStyle.sapphireCrimson,

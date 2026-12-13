@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voting_pro/main.dart' as voting_pro;
 import 'package:voting_pro/widgets/bg_remover_page.dart';
+import 'package:voting_pro/widgets/king_number_one_template.dart';
 import 'package:voting_pro/widgets/photo_scene.dart';
 import 'package:voting_pro/widgets/photo_background_settings.dart';
 import 'package:voting_pro/widgets/template_photo_viewport.dart';
@@ -534,6 +535,25 @@ void main() {
       tester.widget<PhotoSceneCard>(await revealScene('scene-cage')).selected,
       isTrue,
     );
+    expect(tester.takeException(), isNull);
+
+    // Select the new template through the actual editor gallery, preserving
+    // both existing photos and backgrounds. Exercise the shared Fit action.
+    await tap(find.text('Templates'));
+    final grid = find.byType(GridView);
+    final king = find.descendant(of: grid, matching: find.text('King Number One'));
+    await tester.scrollUntilVisible(king, 100,
+      scrollable: find.descendant(of: grid, matching: find.byType(Scrollable)));
+    await tap(king);
+    expect(find.byType(KingNumberOneTemplate), findsOneWidget);
+    for (final (side, source) in [('A', a), ('B', b)]) {
+      final slot = find.byKey(ValueKey('king-photo-$side'));
+      expect(tester.widget<TemplatePhotoViewport>(slot).file?.path, source.path);
+      await tap(find.text('Fit Photo $side'));
+      expect(tester.widget<TemplatePhotoViewport>(slot).scale, 1);
+      expect(tester.widget<TemplatePhotoViewport>(slot).offset, Offset.zero);
+      expect(find.byKey(ValueKey('king-name-$side')), findsOneWidget);
+    }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

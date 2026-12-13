@@ -176,6 +176,7 @@ void main() {
       'Tagra Muqabla — Emerald Fire': true,
       'Sapphire vs Crimson': true,
       'Emerald vs Amber': true,
+      'King Number One': true,
     };
     var dedicated = false;
     for (final entry in templates.entries) {
