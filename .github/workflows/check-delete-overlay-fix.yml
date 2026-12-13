@@ -85,6 +85,32 @@ jobs:
           path: build/letter-comparisons/
           if-no-files-found: error
 
+      - name: Verify all twelve vector frames against original artwork
+        shell: bash
+        env:
+          FRAME_REFERENCE_DIR: build/frame-comparisons/original
+          FRAME_OUTPUT: build/frame-comparisons/rendered
+        run: |
+          set -euo pipefail
+          test ! -e assets/stylish_frames
+          if grep -Fq 'assets/stylish_frames/' pubspec.yaml; then
+            echo "::error::Retired frame PNGs still bundled"
+            exit 1
+          fi
+          mkdir -p "$FRAME_REFERENCE_DIR" "$FRAME_OUTPUT"
+          git fetch --depth=1 origin 92f74a9168aa3b13c1814c3d625a5e2969892bdf
+          test "$(git rev-parse FETCH_HEAD)" = 92f74a9168aa3b13c1814c3d625a5e2969892bdf
+          git archive FETCH_HEAD assets/stylish_frames | tar -x -C "$FRAME_REFERENCE_DIR"
+          flutter test test/procedural_frame_preview_test.dart
+          test "$(find "$FRAME_OUTPUT" -name '*.png' -type f | wc -l)" -eq 12
+
+      - name: Upload original and vector frame comparisons
+        uses: actions/upload-artifact@v4
+        with:
+          name: stylish-frame-comparisons
+          path: build/frame-comparisons/
+          if-no-files-found: error
+
       - name: Verify Tagra sticker rendering and selection
         run: flutter test test/tagra_sticker_artwork_test.dart test/poster_interaction_regression_test.dart
 

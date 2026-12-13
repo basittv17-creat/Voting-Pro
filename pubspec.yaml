@@ -34,7 +34,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/licenses/
-    - assets/stylish_frames/
     - assets/templates/
     - assets/models/selfie_segmenter.tflite
 
