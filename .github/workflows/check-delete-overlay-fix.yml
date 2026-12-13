@@ -296,7 +296,7 @@ jobs:
       - name: Build Web
         run: |
           bash scripts/fetch_web_segmentation_runtime.sh
-          flutter build web --release
+          flutter build web --release --no-web-resources-cdn
 
       - name: Verify B-side name editing in ready-made template
         shell: bash

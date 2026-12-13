@@ -230,7 +230,7 @@ jobs:
       - name: Build Web
         run: |
           bash scripts/fetch_web_segmentation_runtime.sh
-          flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+          flutter build web --release --no-web-resources-cdn --base-href "/${{ github.event.repository.name }}/"
 
       - name: Add Privacy Policy page
         run: cp docs/privacy-policy.html build/web/privacy-policy.html
