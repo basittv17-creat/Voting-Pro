@@ -30,10 +30,10 @@ void main() {
     expect(slots, hasLength(2));
     expect(slots.every((slot) => slot.file == null), isTrue);
     expect(find.byType(Image), findsNothing);
-    expect(find.text('E'), findsWidgets);
+    expect(find.text('A'), findsWidgets);
     expect(find.text('B'), findsWidgets);
     expect(find.text('P'), findsNothing);
-    expect(find.text('A'), findsNothing);
+    expect(find.text('E'), findsNothing);
     expect(find.text('M'), findsNothing);
     for (final side in ['A', 'B']) {
       await tester.tap(find.byKey(ValueKey('king-photo-$side')));

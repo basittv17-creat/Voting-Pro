@@ -1716,8 +1716,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (selectedReadyMadeTemplate == KingNumberOneTemplate.id) {
           canvasRatio = KingNumberOneTemplate.aspectRatio;
           // Migrate only the old, unedited default letters.
-          if (!_templateANameEdited && aSideLabelText == 'A') {
-            aSideLabelText = 'E';
+          if (!_templateANameEdited && aSideLabelText == 'E') {
+            aSideLabelText = 'A';
           }
           if (!_templateBNameEdited &&
               (bSideLabelText == 'M' || bSideLabelText == 'P')) {
@@ -3038,7 +3038,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         selectedASideLabel = null;
         selectedBSideLabel = null;
         if (templateKey == KingNumberOneTemplate.id) {
-          if (!keepA) aSideLabelText = 'E';
+          if (!keepA) aSideLabelText = 'A';
           if (!keepB) bSideLabelText = 'B';
         } else if (arena == null) {
           final neon = templateKey == 'neon_purple_showdown';
