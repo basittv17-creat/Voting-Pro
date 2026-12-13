@@ -156,8 +156,8 @@ void main() {
     await tester.ensureVisible(zoomOut);
     await tester.tap(zoomOut);
     await tester.pumpAndSettle();
-    expect(tester.widget<TemplatePhotoViewport>(viewport('B')).scale,
-        lessThan(1));
+    expect(
+        tester.widget<TemplatePhotoViewport>(viewport('B')).scale, lessThan(1));
     final fitPhoto = find.text('Fit Photo');
     await tester.ensureVisible(fitPhoto);
     await tester.tap(fitPhoto);

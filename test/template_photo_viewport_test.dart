@@ -53,10 +53,12 @@ void main() {
         offset: const Offset(1000, -1000),
       );
       expect(position, const Offset(75, -50));
-      final visible = Alignment.center.inscribe(
-        PhotoViewportGeometry.fittedImageSize(source, viewport) * 0.5,
-        Offset.zero & viewport,
-      ).shift(position);
+      final visible = Alignment.center
+          .inscribe(
+            PhotoViewportGeometry.fittedImageSize(source, viewport) * 0.5,
+            Offset.zero & viewport,
+          )
+          .shift(position);
       expect(visible.left, greaterThanOrEqualTo(0));
       expect(visible.right, lessThanOrEqualTo(viewport.width));
       expect(visible.top, greaterThanOrEqualTo(0));

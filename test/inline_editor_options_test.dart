@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voting_pro/app_language.dart';
 import 'package:voting_pro/main.dart';
 import 'package:voting_pro/widgets/editor_options_panel.dart';
+import 'package:voting_pro/widgets/procedural_frame_preview.dart';
 
 final _toolbar = find.byKey(const PageStorageKey('main-toolbar'));
 final _panel = find.byType(EditorOptionsPanel);
@@ -94,7 +95,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Repeated template switches use bounded gallery image decodes',
+  testWidgets('Repeated template switches use shared vector frame rendering',
       (tester) async {
     SharedPreferences.setMockInitialValues({
       'voting_pro_project_v1': '{"showVs":false}',
@@ -141,22 +142,36 @@ void main() {
 
     for (var round = 0; round < 3; round++) {
       final royal = await openChoice('Royal Blue');
-      final thumbnail = tester.widget<Image>(
-        find.descendant(of: royal, matching: find.byType(Image)),
+      final thumbnail = find.descendant(
+        of: royal,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint &&
+              widget.painter is ProceduralFramePainter &&
+              (widget.painter! as ProceduralFramePainter).frame.asset == frame,
+        ),
       );
-      expect(thumbnail.image, isA<ResizeImage>());
-      final resized = thumbnail.image as ResizeImage;
-      expect(resized.imageProvider, const AssetImage(frame));
-      expect(resized.width, lessThanOrEqualTo(272));
-      expect(resized.height, lessThanOrEqualTo(232));
+      expect(thumbnail, findsOneWidget);
+      final tile = tester.getSize(thumbnail);
+      expect(tile.width, lessThanOrEqualTo(136));
+      expect(tile.height, lessThanOrEqualTo(116));
+      expect(
+        find.descendant(of: royal, matching: find.byType(Image)),
+        findsNothing,
+      );
 
       await tester.tapAt(tester.getCenter(royal));
       await tester.pumpAndSettle();
-      final artwork = tester.widgetList<Image>(
-        find.descendant(of: poster, matching: find.byType(Image)),
+      final artwork = find.descendant(
+        of: poster,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint &&
+              widget.painter is ProceduralFramePainter &&
+              (widget.painter! as ProceduralFramePainter).frame.asset == frame,
+        ),
       );
-      expect(artwork.map((image) => image.image),
-          contains(const AssetImage(frame)));
+      expect(artwork, findsOneWidget);
 
       final emerald = await openChoice('Royal Emerald — Dart Drawn');
       await tester.tapAt(tester.getCenter(emerald));

@@ -41,8 +41,7 @@ void main() {
       expect(
         find.byWidgetPredicate(
           (widget) =>
-              widget is CustomPaint &&
-              widget.painter is ProceduralFramePainter,
+              widget is CustomPaint && widget.painter is ProceduralFramePainter,
         ),
         findsOneWidget,
       );
