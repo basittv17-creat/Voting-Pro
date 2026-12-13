@@ -14,7 +14,7 @@ class KingNumberOneTemplate extends StatelessWidget {
     this.photoA,
     this.photoB,
     this.nameA = 'E',
-    this.nameB = 'P',
+    this.nameB = 'B',
     this.preview = false,
     this.isExporting = false,
     this.scales = const {},

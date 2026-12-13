@@ -1719,8 +1719,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           if (!_templateANameEdited && aSideLabelText == 'A') {
             aSideLabelText = 'E';
           }
-          if (!_templateBNameEdited && bSideLabelText == 'M') {
-            bSideLabelText = 'P';
+          if (!_templateBNameEdited &&
+              (bSideLabelText == 'M' || bSideLabelText == 'P')) {
+            bSideLabelText = 'B';
           }
         }
         // Old saved projects may refer to templates no longer installed.
@@ -3038,7 +3039,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         selectedBSideLabel = null;
         if (templateKey == KingNumberOneTemplate.id) {
           if (!keepA) aSideLabelText = 'E';
-          if (!keepB) bSideLabelText = 'P';
+          if (!keepB) bSideLabelText = 'B';
         } else if (arena == null) {
           final neon = templateKey == 'neon_purple_showdown';
           final dartBattle = templateKey == 'dart_royal_emerald_battle';
