@@ -330,9 +330,9 @@ class KingNumberOnePainter extends CustomPainter {
     c.drawPath(band, _metal(band.getBounds()));
     _rim(c, band, 6);
     for (var i = -3; i <= 3; i++) {
-      _gem(c, Offset(i * 37.0, -9 + i.abs() * 6.0), i == 0 ? 22 : 12,
+      _gem(c, Offset(i * 37.0, -9 + i.abs() * 6.0), i == 0 ? 22.0 : 12.0,
         ruby: i.isEven);
-      _gem(c, Offset(i * 36.0, 33 + i.abs() * 2), 5, ruby: i.isOdd);
+      _gem(c, Offset(i * 36.0, 33 + i.abs() * 2.0), 5, ruby: i.isOdd);
     }
     _spark(c, const Offset(0,-115), 31, const Color(0xffffe6a0));
     c.restore();
@@ -517,10 +517,12 @@ class KingNumberOnePainter extends CustomPainter {
         ..quadraticBezierTo(795,1190,1200,1250);
       _rim(c,lower,14);
       for(final x in [60.0,185.0,1015.0,1140.0]){
-        _rose(c,Offset(x,x==60||x==1140?1100:1171),x==60||x==1140?.79:1.04);
+        _rose(c,Offset(x,x == 60 || x == 1140 ? 1100.0 : 1171.0),
+          x == 60 || x == 1140 ? .79 : 1.04);
       }
       for(final x in [355.0,435.0,765.0,845.0]){
-        _gem(c,Offset(x,x==355||x==845?1210:1230),x==355||x==845?33:24);
+        _gem(c,Offset(x,x == 355 || x == 845 ? 1210.0 : 1230.0),
+          x == 355 || x == 845 ? 33.0 : 24.0);
       }
       final random=math.Random(81);
       for(var i=0;i<190;i++){
