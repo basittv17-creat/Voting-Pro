@@ -65,9 +65,10 @@ class OfflineBgRemover {
     final (model, sourcePng, width, height) = inputData;
     final image = img.decodeImage(sourcePng);
     if (image == null) throw const FormatException('Cannot read image');
-    final options = InterpreterOptions()..addMediaPipeCustomOps();
+    final options = InterpreterOptions();
     late final Interpreter interpreter;
     try {
+      options.addMediaPipeCustomOps();
       interpreter = Interpreter.fromBuffer(model, options: options);
     } finally {
       options.delete();
@@ -95,14 +96,14 @@ class OfflineBgRemover {
             (y) => List.generate(w, (x) {
                   final px = small.getPixel(x, y);
                   return <double>[
-                    normalizeMediaPipeChannel(px.r.toDouble()),
-                    normalizeMediaPipeChannel(px.g.toDouble()),
-                    normalizeMediaPipeChannel(px.b.toDouble()),
+                    normalizeMediaPipeChannel(px.rNormalized * 255),
+                    normalizeMediaPipeChannel(px.gNormalized * 255),
+                    normalizeMediaPipeChannel(px.bNormalized * 255),
                   ];
                 })),
       ];
       final shape = interpreter.getOutputTensor(0).shape;
-      if (shape.first != 1 || (shape.length != 4 && shape.length != 3)) {
+      if ((shape.length != 4 && shape.length != 3) || shape.first != 1) {
         throw StateError('Unsupported selfie model output shape: $shape');
       }
       final mh = shape[1];
@@ -354,26 +355,30 @@ Uint8List _applyAlpha(img.Image picture, Uint8List mask, int width, int height,
       weights[x] = mapped - x0[x];
     }
   }
-  for (final pixel in output) {
-    final x = pixel.x;
-    final y = pixel.y;
-    double alpha;
-    if (resize) {
-      final mapped =
-          ((y + 0.5) * height / output.height - 0.5).clamp(0.0, height - 1.0);
-      final y0 = mapped.floor();
-      final y1 = math.min(y0 + 1, height - 1);
-      final dy = mapped - y0;
-      final dx = weights[x];
-      final top =
-          mask[y0 * width + x0[x]] * (1 - dx) + mask[y0 * width + x1[x]] * dx;
-      final bottom =
-          mask[y1 * width + x0[x]] * (1 - dx) + mask[y1 * width + x1[x]] * dx;
-      alpha = top * (1 - dy) + bottom * dy;
-    } else {
-      alpha = mask[y * width + x].toDouble();
+  final cursor = output.getPixel(0, 0);
+  for (var y = 0; y < output.height; y++) {
+    if (!resize) {
+      for (var x = 0; x < output.width; x++) {
+        final pixel = output.getPixel(x, y, cursor);
+        pixel.a = (pixel.a * mask[y * width + x] / 255).round();
+      }
+      continue;
     }
-    pixel.a = (pixel.a * alpha / 255).round();
+    final mapped =
+        ((y + 0.5) * height / output.height - 0.5).clamp(0.0, height - 1.0);
+    final row = mapped.floor();
+    final topRow = row * width;
+    final bottomRow = math.min(row + 1, height - 1) * width;
+    final dy = mapped - row;
+    for (var x = 0; x < output.width; x++) {
+      final dx = weights[x];
+      final top = mask[topRow + x0[x]] * (1 - dx) + mask[topRow + x1[x]] * dx;
+      final bottom =
+          mask[bottomRow + x0[x]] * (1 - dx) + mask[bottomRow + x1[x]] * dx;
+      final alpha = top * (1 - dy) + bottom * dy;
+      final pixel = output.getPixel(x, y, cursor);
+      pixel.a = (pixel.a * alpha / 255).round();
+    }
   }
   return img.encodePng(output, level: level);
 }

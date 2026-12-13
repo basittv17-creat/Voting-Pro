@@ -56,6 +56,22 @@ Future<void> removeBrowserFiles(Set<String> obsolete) async {
   _persisted.removeAll(obsolete);
 }
 
+Future<void> pruneBrowserProjectFiles(Set<String> retained) async {
+  final db = await _database();
+  final owned = RegExp(
+    r'^/voting_pro_project/(?:'
+    r'voting_pro_cutout_[0-9]+\.png(?:\.history)?|'
+    r'custom_font_[0-9]+\.(?:ttf|otf)|'
+    r'(?:snapshot_[A-Za-z]+_|inline_original_[ab]_|side_[ab]_)[0-9]+\.[a-z0-9]+'
+    r')$',
+  );
+  final keys = await _store.findKeys(db);
+  await removeBrowserFiles({
+    for (final key in keys)
+      if (owned.hasMatch(key) && !retained.contains(key)) key,
+  });
+}
+
 void downloadPoster(Uint8List bytes, String name) {
   final url = html.Url.createObjectUrlFromBlob(html.Blob([bytes], 'image/png'));
   final anchor = html.AnchorElement(href: url)..download = name;

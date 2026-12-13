@@ -234,12 +234,14 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
             if (widget.file != null)
               Positioned.fromRect(
                 rect: photoRect,
-                child: Transform.translate(
-                  offset: visibleOffset,
-                  child: Transform.scale(
-                    scale: scale,
-                    alignment: Alignment.center,
-                    child: _photo(viewport),
+                child: ClipRect(
+                  child: Transform.translate(
+                    offset: visibleOffset,
+                    child: Transform.scale(
+                      scale: scale,
+                      alignment: Alignment.center,
+                      child: _photo(viewport),
+                    ),
                   ),
                 ),
               )
@@ -250,13 +252,13 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
         ),
       );
 
-      final canTransform = widget.interactive &&
+      final canTransform = widget.imageBuilder == null && widget.interactive &&
           widget.file != null && widget.onTransform != null;
       VoidCallback? onTap;
       if (widget.interactive) {
         final pick = widget.onPick;
         if (widget.file != null) {
-          onTap = widget.onSelected;
+          if (widget.imageBuilder == null) onTap = widget.onSelected;
         } else if (pick != null) {
           onTap = () {
             widget.onSelected?.call();

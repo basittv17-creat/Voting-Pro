@@ -17,6 +17,11 @@ const _backupKey = 'voting_pro_project_backup_v1';
 
 class _Gallery extends ImagePickerPlatform {
   XFile? nextImage;
+  List<XFile>? lostImages;
+
+  @override
+  Future<LostDataResponse> getLostData() async =>
+      LostDataResponse(files: lostImages);
 
   @override
   Future<XFile?> getImageFromSource({
@@ -56,6 +61,90 @@ class _ProjectDirectoryProvider extends PathProviderPlatform {
 }
 
 void main() {
+  testWidgets('Recovered gallery result is saved to the recorded side', (
+    tester,
+  ) async {
+    final root =
+        Directory.systemTemp.createTempSync('voting-gallery-recovery-');
+    final oldPicker = ImagePickerPlatform.instance;
+    final oldProvider = PathProviderPlatform.instance;
+    final first = File('${root.path}/a.png')
+      ..writeAsBytesSync(img.encodePng(img.Image(width: 20, height: 20)));
+    final lost = File('${root.path}/recovered.png')
+      ..writeAsBytesSync(img.encodePng(img.Image(width: 24, height: 30)));
+    ImagePickerPlatform.instance = _Gallery()..lostImages = [XFile(lost.path)];
+    PathProviderPlatform.instance = _ProjectDirectoryProvider(root);
+    addTearDown(() {
+      ImagePickerPlatform.instance = oldPicker;
+      PathProviderPlatform.instance = oldProvider;
+      root.deleteSync(recursive: true);
+    });
+    const marker = 'voting_pro_pending_gallery_side';
+    SharedPreferences.setMockInitialValues({
+      marker: 'b',
+      _projectKey: jsonEncode({'imageA': first.path}),
+    });
+
+    await tester.runAsync(() async {
+      await tester.pumpWidget(const MaterialApp(home: Editor()));
+      final editor = tester.state(find.byType(Editor)) as dynamic;
+      await (editor.projectRestoreFuture as Future<void>);
+      await (editor.recoverGalleryPhoto() as Future<void>);
+    });
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    final data =
+        jsonDecode(prefs.getString(_projectKey)!) as Map<String, dynamic>;
+    expect(prefs.getString(marker), isNull);
+    final left = File(data['imageA'] as String);
+    final right = File(data['imageB'] as String);
+    expect(left.readAsBytesSync(), first.readAsBytesSync());
+    expect(right.readAsBytesSync(), lost.readAsBytesSync());
+    expect(right.path, contains('/side_b_'));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Startup removes orphan sidecars and fonts outside the backup', (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync('voting-orphan-assets-');
+    final provider = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _ProjectDirectoryProvider(root);
+    addTearDown(() {
+      PathProviderPlatform.instance = provider;
+      root.deleteSync(recursive: true);
+    });
+    final project = Directory('${root.path}/voting_pro_project')..createSync();
+    final orphanHistory = File('${root.path}/voting_pro_cutout_1.png.history')
+      ..writeAsBytesSync([1]);
+    final kept = File('${root.path}/voting_pro_cutout_2.png')
+      ..writeAsBytesSync(img.encodePng(img.Image(width: 12, height: 12)));
+    final keptHistory = File('${kept.path}.history')..writeAsBytesSync([1]);
+    final keptFont = File('${project.path}/custom_font_1.ttf')
+      ..writeAsBytesSync([1]);
+    final orphanFont = File('${project.path}/custom_font_2.ttf')
+      ..writeAsBytesSync([1]);
+    final external = File('${root.path}/custom_font_3.ttf')
+      ..writeAsBytesSync([1]);
+    SharedPreferences.setMockInitialValues({
+      _projectKey: jsonEncode({'imageA': kept.path}),
+      _backupKey: jsonEncode({
+        'customFontPaths': {'0': keptFont.path},
+      }),
+    });
+    await tester.runAsync(() async {
+      await tester.pumpWidget(const MaterialApp(home: Editor()));
+      final editor = tester.state(find.byType(Editor)) as dynamic;
+      await (editor.projectRestoreFuture as Future<void>);
+    });
+    await tester.pumpAndSettle();
+    expect(orphanHistory.existsSync(), isFalse);
+    expect(orphanFont.existsSync(), isFalse);
+    expect(kept.existsSync() && keptHistory.existsSync(), isTrue);
+    expect(keptFont.existsSync() && external.existsSync(), isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('A missing photo recovers from backup without replacing text', (
     tester,
   ) async {

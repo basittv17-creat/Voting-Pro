@@ -27,6 +27,7 @@ class BackgroundRemoverPage extends StatefulWidget {
     this.onCanvasChanged,
     this.onSelectSide,
     this.onUpload,
+    this.onCutoutWrite,
   });
 
   final VoidCallback? onCanvasChanged;
@@ -38,6 +39,7 @@ class BackgroundRemoverPage extends StatefulWidget {
   final File? initialOriginal;
   final ValueChanged<bool>? onSelectSide;
   final VoidCallback? onUpload;
+  final void Function(String path, bool writing)? onCutoutWrite;
   final Future<Uint8List> Function(Uint8List, int, int)? autoMask;
   final Future<void> Function(bool sideA, File result) onApply;
 
@@ -58,6 +60,8 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
   bool _hasUnsavedEdits = false;
   bool _allowExit = false;
   double _brushSize = 28;
+  Uint8List? _originalBytes;
+  Uint8List? _brushPreviewPng;
   Uint8List? _sourcePng;
   Uint8List? _previewPng;
   Uint8List? _mask;
@@ -87,6 +91,7 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
   @override
   void dispose() {
     _releaseLivePixels();
+    _livePreview.dispose();
     _brushCursor.dispose();
     super.dispose();
   }
@@ -105,23 +110,27 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
       _status = 'Preparing image locally…';
     });
     try {
+      final original = await file.readAsBytes();
       final prepared = await OfflineBgRemover.open(
-        await file.readAsBytes(),
+        original,
         applied != null && applied.path != file.path ? await applied.readAsBytes() : null,
       );
-      final history = applied == null ? (<Uint8List>[], <Uint8List>[]) :
-          await MaskHistory.read(applied, prepared.width, prepared.height);
+      final history = applied == null
+          ? null
+          : await MaskHistory.load(applied, prepared.width, prepared.height);
       if (!mounted) return;
       setState(() {
+        _originalBytes = original;
+        _brushPreviewPng = prepared.brushPreview;
         _sourcePng = prepared.source;
         _previewPng = prepared.preview;
         _imageWidth = prepared.width;
         _imageHeight = prepared.height;
-        _mask = prepared.mask;
+        _mask = history?.current ?? prepared.mask;
         _manual = false;
         _compare = false;
-        _undo..clear()..addAll(history.$1);
-        _redo..clear()..addAll(history.$2);
+        _undo..clear()..addAll(history?.undo ?? const []);
+        _redo..clear()..addAll(history?.redo ?? const []);
         _hasUnsavedEdits = false;
         _lastPoint = null;
         _brushCursor.value = null;
@@ -173,9 +182,6 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
     try {
       final picked = await _picker.pickImage(
         source: ImageSource.gallery,
-        maxWidth: 2400,
-        maxHeight: 2400,
-        imageQuality: 90,
       );
       if (picked == null || !mounted) return;
       if (kIsWeb) {
@@ -199,6 +205,8 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
     if (_busy || _sideA == sideA || !await _confirmDiscardEdits()) return;
     setState(() {
       _sideA = sideA;
+      _originalBytes = null;
+      _brushPreviewPng = null;
       _sourcePng = null;
       _previewPng = null;
       _mask = null;
@@ -233,12 +241,16 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
     );
     if (!mounted) return;
     if (commit && widget.onClose != null) {
-      await _commitInline(bytes);
+      await _writeCutout();
       if (!mounted) return;
     }
-    final hasUnsavedEdits = widget.onClose == null && _mask!.any((pixel) => pixel != 255);
+    final hasUnsavedEdits = widget.onClose == null && _hasUnsavedEdits;
     setState(() {
+      final previous = _previewPng;
       _previewPng = bytes;
+      if (previous != null && previous != _sourcePng) {
+        PaintingBinding.instance.imageCache.evict(MemoryImage(previous));
+      }
       _brushCursor.value = null;
       _hasUnsavedEdits = hasUnsavedEdits;
       // Always show the updated result after editing, not stale Compare view.
@@ -246,21 +258,27 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
     });
   }
 
-  Future<void> _commitInline(Uint8List bytes) async {
-    final apply = widget.onApply;
-    final side = _sideA;
+  Future<void> _writeCutout() async {
+    final bytes = await OfflineBgRemover.composeCutout(
+      _originalBytes!, _mask!, _imageWidth, _imageHeight,
+    );
+    if (!mounted) return;
     final folder = await cutoutDirectory();
     final file = projectFile('${folder.path}/voting_pro_cutout_${DateTime.now().microsecondsSinceEpoch}.png');
+    final trackWrite = widget.onCutoutWrite;
+    trackWrite?.call(file.path, true);
     try {
       await file.writeAsBytes(bytes, flush: true);
-      await MaskHistory.save(file, _imageWidth, _imageHeight, _undo, _redo);
+      await MaskHistory.save(file, _imageWidth, _imageHeight, _undo, _redo, current: _mask);
       if (!mounted) throw StateError('The editor was closed.');
-      await apply(side, file);
+      await widget.onApply(_sideA, file);
     } catch (_) {
       final history = MaskHistory.sidecar(file);
       if (await history.exists()) await history.delete();
       if (await file.exists()) await file.delete();
       rethrow;
+    } finally {
+      trackWrite?.call(file.path, false);
     }
   }
 
@@ -274,17 +292,20 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
     final previousRedo = _redo.toList();
     final wasManual = _manual;
     final previousStatus = _status;
+    final wasDirty = _hasUnsavedEdits;
     setState(() {
       _busy = true;
       _manual = false;
       _status = 'Removing background offline…';
     });
+    _notifyCanvas();
     try {
       final result = await (widget.autoMask ?? OfflineBgRemover.autoMask)(
         _sourcePng!, _imageWidth, _imageHeight,
       );
       if (!mounted) return;
       _mask = result;
+      _hasUnsavedEdits = true;
       _undo.add(originalMask);
       if (_undo.length > MaskHistory.limit(result.length)) _undo.removeAt(0);
       _redo.clear();
@@ -297,12 +318,13 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
       _undo..clear()..addAll(previousUndo);
       _redo..clear()..addAll(previousRedo);
       _mask = originalMask;
-      _hasUnsavedEdits = originalMask.any((pixel) => pixel != 255);
+      _hasUnsavedEdits = wasDirty;
       if (mounted) {
         setState(() {
           _manual = wasManual;
           _status = previousStatus;
         });
+        _notifyCanvas();
       }
       _notice('Offline auto removal unavailable');
       if (_sourcePng != null && mounted) {
@@ -329,6 +351,7 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
     setState(() => _busy = true);
     try {
       edit();
+      _hasUnsavedEdits = true;
       await _updatePreview();
     } catch (_) {
       _mask = previous;
@@ -380,7 +403,8 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
   bool get manualBrush => _manual && _mask != null;
   bool get editing => _busy || _strokeActive;
   // Keep the last live frame visible until its final cutout is committed.
-  Uint8List? get livePixels => _livePixels;
+  Uint8List? get livePixels => _livePreview.value;
+  ValueListenable<Uint8List?> get livePreview => _livePreview;
   bool _strokeActive = false;
   List<Uint8List>? _undoBeforeStroke;
   List<Uint8List>? _redoBeforeStroke;
@@ -402,13 +426,13 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
     _redoBeforeStroke = null;
     _maskBeforeStroke = null;
   }
-  Uint8List? _livePixels;
+  final _livePreview = ValueNotifier<Uint8List?>(null);
 
   // Each composed frame has a new MemoryImage key. Evict superseded
   // previews rather than allowing a long brush stroke to fill ImageCache.
   void _releaseLivePixels() {
-    final previous = _livePixels;
-    _livePixels = null;
+    final previous = _livePreview.value;
+    _livePreview.value = null;
     if (previous != null) {
       PaintingBinding.instance.imageCache.evict(MemoryImage(previous));
     }
@@ -432,13 +456,17 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
     final revision = _strokeRevision;
     final session = _strokeSession;
     try {
-      final pixels = await OfflineBgRemover.compose(_sourcePng!, Uint8List.fromList(_mask!));
+      final pixels = await OfflineBgRemover.composeBrushPreview(
+        _brushPreviewPng!, Uint8List.fromList(_mask!), _imageWidth, _imageHeight,
+      );
       if (mounted && _strokeActive && session == _strokeSession) {
         setState(() {
-          _releaseLivePixels();
-          _livePixels = pixels;
+          final previous = _livePreview.value;
+          _livePreview.value = pixels;
+          if (previous != null) {
+            PaintingBinding.instance.imageCache.evict(MemoryImage(previous));
+          }
         });
-        _notifyCanvas();
       }
     } catch (_) {
       // Stroke-end composition handles errors and restores the previous mask.
@@ -460,7 +488,7 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
       _lastPoint = null;
     }
     _drawStroke(Offset((local.dx-rect.left)*_imageWidth/rect.width,
-        (local.dy-rect.top)*_imageHeight/rect.height), _brushSize*_imageWidth/(2*rect.width*zoom));
+        (local.dy-rect.top)*_imageHeight/rect.height), _brushSize*_imageWidth/(2*rect.width*math.max(zoom, 0.01)));
   }
 
   Future<void> finishCanvasStroke() => _endStroke();
@@ -482,7 +510,7 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
     final last = _lastPoint ?? point;
     final distance = (point - last).distance;
     final steps = math.max(1, (distance / math.max(1, radius / 3)).ceil());
-    for (var step = 0; step <= steps; step++) {
+    for (var step = 1; step <= steps; step++) {
       final at = Offset.lerp(last, point, step / steps)!;
       OfflineBgRemover.brush(
         _mask!, _imageWidth, _imageHeight,
@@ -533,7 +561,7 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
   }
 
   Future<void> _applyCutout() async {
-    if (_busy || _sourcePng == null || _mask == null) {
+    if (editing || _sourcePng == null || _mask == null) {
       if (_sourcePng == null) _notice('Upload Your Picture first');
       return;
     }
@@ -542,16 +570,7 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
       _status = 'Saving transparent PNG locally…';
     });
     try {
-      final png = await OfflineBgRemover.compose(
-        _sourcePng!, Uint8List.fromList(_mask!),
-      );
-      final folder = await cutoutDirectory();
-      final file = projectFile(
-        '${folder.path}/voting_pro_cutout_${DateTime.now().millisecondsSinceEpoch}.png',
-      );
-      await file.writeAsBytes(png, flush: true);
-      if (!mounted) return;
-      await widget.onApply(_sideA, file);
+      await _writeCutout();
       if (mounted && widget.onClose == null) {
         setState(() => _allowExit = true);
         Navigator.of(context).pop();
@@ -612,7 +631,7 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
                     child: CustomPaint(
                       painter: _CheckerboardPainter(),
                       child: Image.memory(
-                        _compare ? _sourcePng! : (_livePixels ?? _previewPng!),
+                        _compare ? _sourcePng! : (livePixels ?? _previewPng!),
                         gaplessPlayback: true,
                         fit: BoxFit.fill,
                         filterQuality: FilterQuality.high,
@@ -693,7 +712,9 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
           Row(textDirection: TextDirection.ltr, children: [
             SizedBox(width: 62, height: 52, child: OutlinedButton(
               key: const ValueKey('main-remover-back'),
-              onPressed: widget.onClose,
+              onPressed: editing ? null : () {
+                if (!editing) widget.onClose?.call();
+              },
               style: OutlinedButton.styleFrom(
                 padding: EdgeInsets.zero, foregroundColor: gold,
                 backgroundColor: const Color(0xFF493715),
@@ -724,13 +745,15 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
                 label: Center(child: Text(label(side ? 'Photo A' : 'Photo B', side ? 'تصویر A' : 'تصویر B'))),
                 selected: _sideA == side,
                 selectedColor: const Color(0xFF493715),
-                onSelected: _busy ? null : (_) => widget.onSelectSide!(side),
+                onSelected: editing ? null : (_) {
+                  if (!editing) widget.onSelectSide!(side);
+                },
               )),
               if (side) const SizedBox(width: 5),
             ],
             const SizedBox(width: 5),
             IconButton(tooltip: label('Upload Your Picture', 'تصویر منتخب کریں'),
-              onPressed: _busy ? null : widget.onUpload,
+              onPressed: editing ? null : widget.onUpload,
               icon: const Icon(Icons.add_photo_alternate_outlined, color: gold)),
           ]),
           if (!imageAvailable && !_busy)
@@ -850,7 +873,9 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
                       tooltip: label('Close', 'بند کریں'),
                       constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                       padding: EdgeInsets.zero,
-                      onPressed: widget.onClose,
+                      onPressed: editing ? null : () {
+                if (!editing) widget.onClose?.call();
+              },
                       icon: Container(
                         width: 26,
                         height: 26,

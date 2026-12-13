@@ -22,6 +22,7 @@ class DartVersusBattleTemplate extends StatefulWidget {
     this.onPhotoSelected,
     this.selectedSideA,
     this.photoBackgroundBuilder,
+    this.photoImageBuilder,
   });
 
   final File? photoA, photoB;
@@ -33,6 +34,7 @@ class DartVersusBattleTemplate extends StatefulWidget {
   final void Function(bool, double, Offset)? onPhotoTransform;
   final ValueChanged<bool>? onPhotoSelected;
   final bool? selectedSideA;
+  final PhotoViewportImageBuilder? Function(bool)? photoImageBuilder;
   final Widget Function(bool)? photoBackgroundBuilder;
 
   @override
@@ -73,6 +75,7 @@ class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
           ? const EdgeInsets.fromLTRB(25, 55, 120, 20)
           : const EdgeInsets.fromLTRB(120, 55, 25, 20),
       file: file,
+      imageBuilder: widget.photoImageBuilder?.call(sideA),
       background: widget.photoBackgroundBuilder?.call(sideA) ??
           const ColoredBox(color: Colors.black),
       scale: sideA ? scaleA : scaleB,

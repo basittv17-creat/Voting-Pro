@@ -4,6 +4,12 @@ import 'dart:typed_data';
 
 /// A sidecar belongs to one immutable cutout. Publishing a new project image
 /// therefore publishes its history as well, without changing any old snapshot.
+typedef StoredMaskHistory = ({
+  Uint8List? current,
+  List<Uint8List> undo,
+  List<Uint8List> redo,
+});
+
 class MaskHistory {
   static const maxBytes = 8 * 1024 * 1024;
   static int limit(int pixels) => (maxBytes ~/ pixels).clamp(1, 8);
@@ -15,10 +21,11 @@ class MaskHistory {
     int width,
     int height,
     List<Uint8List> undo,
-    List<Uint8List> redo,
-  ) async {
+    List<Uint8List> redo, {
+    Uint8List? current,
+  }) async {
     final header = ByteData(12)
-      ..setUint16(0, 1)
+      ..setUint16(0, current == null ? 1 : 2)
       ..setUint32(2, width)
       ..setUint32(6, height)
       ..setUint8(10, undo.length)
@@ -26,7 +33,7 @@ class MaskHistory {
     final handle = await sidecar(image).open(mode: FileMode.write);
     try {
       await handle.writeFrom(header.buffer.asUint8List());
-      for (final mask in [...undo, ...redo]) {
+      for (final mask in [if (current != null) current, ...undo, ...redo]) {
         await handle.writeFrom(mask);
       }
       await handle.flush();
@@ -40,7 +47,13 @@ class MaskHistory {
     int width,
     int height,
   ) async {
-    final empty = (<Uint8List>[], <Uint8List>[]);
+    final history = await load(image, width, height);
+    return (history.undo, history.redo);
+  }
+
+  static Future<StoredMaskHistory> load(
+      File image, int width, int height) async {
+    final empty = (current: null, undo: <Uint8List>[], redo: <Uint8List>[]);
     final file = sidecar(image);
     if (!await file.exists()) return empty;
     try {
@@ -51,12 +64,19 @@ class MaskHistory {
         final header = ByteData.sublistView(bytes);
         final count = header.getUint8(10) + header.getUint8(11);
         final pixels = width * height;
-        if (header.getUint16(0) != 1 ||
+        final version = header.getUint16(0);
+        final hasCurrent = version == 2;
+        if ((version != 1 && !hasCurrent) ||
+            pixels <= 0 ||
             header.getUint32(2) != width ||
             header.getUint32(6) != height ||
             count > limit(pixels) ||
-            await handle.length() != 12 + count * pixels)
+            await handle.length() !=
+                12 + (count + (hasCurrent ? 1 : 0)) * pixels) {
           return empty;
+        }
+        final current = hasCurrent ? await handle.read(pixels) : null;
+        if (current != null && current.length != pixels) return empty;
         final masks = <Uint8List>[];
         for (var i = 0; i < count; i++) {
           final mask = await handle.read(pixels);
@@ -64,8 +84,9 @@ class MaskHistory {
           masks.add(mask);
         }
         return (
-          masks.sublist(0, header.getUint8(10)),
-          masks.sublist(header.getUint8(10)),
+          current: current,
+          undo: masks.sublist(0, header.getUint8(10)),
+          redo: masks.sublist(header.getUint8(10)),
         );
       } finally {
         await handle.close();

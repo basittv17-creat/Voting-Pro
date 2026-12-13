@@ -39,6 +39,7 @@ class TagraArenaPoster extends StatelessWidget {
     this.onName,
     this.onTransform,
     this.photoBackgroundBuilder,
+    this.photoImageBuilder,
     this.exporting = false,
     this.artworkCacheWidth,
   });
@@ -53,6 +54,7 @@ class TagraArenaPoster extends StatelessWidget {
   final ValueChanged<bool>? onPick, onSelect, onName;
   final bool? selectedSideA;
   final void Function(bool, double, Offset)? onTransform;
+  final PhotoViewportImageBuilder? Function(bool)? photoImageBuilder;
   final Widget Function(bool sideA)? photoBackgroundBuilder;
 
   @override
@@ -75,6 +77,7 @@ class TagraArenaPoster extends StatelessWidget {
                 child: TemplatePhotoViewport(
                   key: ValueKey('arena-photo-${side ? "A" : "B"}'),
                   file: side ? photoA : photoB,
+                  imageBuilder: photoImageBuilder?.call(side),
                   background: photoBackgroundBuilder?.call(side),
                   scale: scales[side] ?? 1,
                   offset: offsets[side] ?? Offset.zero,

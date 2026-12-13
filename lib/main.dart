@@ -6,9 +6,11 @@ import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
-import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChrome, SystemUiMode, SystemUiOverlayStyle;
+import 'package:flutter/services.dart'
+    show LogicalKeyboardKey, SystemChrome, SystemUiMode, SystemUiOverlayStyle;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'services/project_files.dart';
+import 'services/project_image.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'widgets/photo_background_settings.dart';
 import 'widgets/photo_scene.dart';
@@ -84,7 +86,8 @@ class PosterApp extends StatelessWidget {
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
         child: Directionality(
-          textDirection: TextDirection.ltr, child: child!,
+          textDirection: TextDirection.ltr,
+          child: child!,
         ),
       ),
       home: const SplashScreen(),
@@ -278,6 +281,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   final picker = ImagePicker();
   final _photoPickRevisions = <bool, int>{};
+  final _photoSourceRevisions = <bool, int>{};
+  static const _galleryTargetKey = 'voting_pro_pending_gallery_side';
+  bool _androidGalleryOpen = false;
+  bool get _usesAndroidGallery => !kIsWeb && Platform.isAndroid;
   final shot = ScreenshotController();
   final _posterCaptureKey = GlobalKey();
   bool _showPosterGuides = false;
@@ -543,6 +550,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   final Set<int> gradientTextOverlayIds = {};
   final Map<int, String> customFontPaths = {};
   final Set<String> _loadedCustomFontFamilies = {};
+  bool _needsFontCleanup = false;
   final List<Map<String, Object?>> _textUndoHistory = [];
   final List<Map<String, Object?>> _textRedoHistory = [];
   final Map<int, double> textGlowStrengths = {};
@@ -591,6 +599,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     projectRestoreFuture = _restoreProject();
+    if (_usesAndroidGallery) {
+      _androidGalleryOpen = true;
+      unawaited(projectRestoreFuture.then((_) => recoverGalleryPhoto()));
+    }
   }
 
   void _applyFirstLaunchDefaultDesign() {
@@ -895,20 +907,36 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     return data;
   }
 
+  Iterable<String> _fontPaths(Map<dynamic, dynamic> data) {
+    final fonts = data['customFontPaths'];
+    return fonts is Map ? fonts.values.whereType<String>() : const [];
+  }
+
+  Set<String> _liveFontPaths() => {
+    ...customFontPaths.values,
+    for (final snapshot in [..._textUndoHistory, ..._textRedoHistory])
+      ..._fontPaths(snapshot),
+  };
+
   Set<String> _browserPaths(Map<dynamic, dynamic> data) {
     final images = _imagePaths(data);
-    final fonts = data['customFontPaths'];
     return {
       ...images,
       for (final path in images) '$path.history',
-      if (fonts is Map)
-        ...fonts.values.whereType<String>().where((path) => path.isNotEmpty),
+      ..._fontPaths(data).where((path) => path.isNotEmpty),
     };
   }
+
+  static final _ownedProjectImage = RegExp(
+    r'^(?:snapshot_[A-Za-z]+_|inline_original_[ab]_|side_[ab]_)[0-9]+\.[a-z0-9]+$',
+  );
+  static final _ownedCutout = RegExp(r'^voting_pro_cutout_[0-9]+\.png$');
+  static final _ownedFont = RegExp(r'^custom_font_[0-9]+\.(?:ttf|otf)$');
 
   Future<void> _cleanProjectImages(
     Set<String> obsolete, {
     bool protectLivePhotos = false,
+    bool protectPendingPhotos = false,
   }) async {
     if (obsolete.isEmpty) return;
     final docs = await cutoutDirectory();
@@ -917,9 +945,9 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       final file = projectFile(path);
       final name = file.uri.pathSegments.last;
       final cutout = file.parent.path == docs.path &&
-          RegExp(r'^voting_pro_cutout_[0-9]+\.png$').hasMatch(name);
+          _ownedCutout.hasMatch(name);
       final snapshot = file.parent.path == dir.path &&
-          RegExp(r'^(?:snapshot_[A-Za-z]+_|inline_original_[ab]_|side_[ab]_)[0-9]+\.[a-z0-9]+$').hasMatch(name);
+          _ownedProjectImage.hasMatch(name);
       if (!cutout && !snapshot) continue;
       for (final owned in [file, if (cutout) MaskHistory.sidecar(file)]) {
         final regular = kIsWeb ? await owned.exists() :
@@ -927,7 +955,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (!regular) continue;
         if (protectLivePhotos &&
             (_inFlightProjectFiles.contains(path) ||
-                _pendingProjectFiles.contains(path) ||
+                (protectPendingPhotos && _pendingProjectFiles.contains(path)) ||
                 a?.path == path ||
                 b?.path == path ||
                 _inlineOriginalPhotos.values.any((file) => file.path == path))) {
@@ -949,25 +977,60 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     final obsolete = <String>{};
     final dir = await _projectDirectory();
     final docs = await cutoutDirectory();
-    final projectImage = RegExp(
-      r'^(?:snapshot_[A-Za-z]+_|inline_original_[ab]_|side_[ab]_)[0-9]+\.[a-z0-9]+$',
-    );
-    final cutoutImage = RegExp(r'^voting_pro_cutout_[0-9]+\.png$');
-
-    Future<void> collect(Directory directory, RegExp pattern) async {
+    Future<void> collect(Directory directory, {required bool cutouts}) async {
       if (!await directory.exists()) return;
       await for (final entity in directory.list(followLinks: false)) {
-        if (entity is File &&
-            pattern.hasMatch(entity.uri.pathSegments.last) &&
-            !retained.contains(entity.path)) {
-          obsolete.add(entity.path);
-        }
+        if (entity is! File) continue;
+        final file = entity.uri.pathSegments.last;
+        final name = file.endsWith('.history')
+            ? file.substring(0, file.length - '.history'.length)
+            : file;
+        final isCutout = cutouts && _ownedCutout.hasMatch(name);
+        if (!isCutout && !_ownedProjectImage.hasMatch(file)) continue;
+        final path = '${directory.path}/${isCutout ? name : file}';
+        if (!retained.contains(path)) obsolete.add(path);
       }
     }
 
-    await collect(dir, projectImage);
-    if (docs.path != dir.path) await collect(docs, cutoutImage);
-    await _cleanProjectImages(obsolete, protectLivePhotos: true);
+    await collect(dir, cutouts: docs.path == dir.path);
+    if (docs.path != dir.path) await collect(docs, cutouts: true);
+    await _cleanProjectImages(obsolete, protectLivePhotos: true,
+        protectPendingPhotos: true);
+  }
+
+  Future<void> _cleanupUnusedFonts(Set<String> durableFonts) async {
+    final dir = await _projectDirectory();
+    await for (final entity in dir.list(followLinks: false)) {
+      if (entity is! File || !_ownedFont.hasMatch(entity.uri.pathSegments.last) ||
+          durableFonts.contains(entity.path) ||
+          _inFlightProjectFiles.contains(entity.path) ||
+          _liveFontPaths().contains(entity.path)) {
+        continue;
+      }
+      if (kIsWeb) await removeBrowserFiles({entity.path});
+      await entity.delete();
+    }
+  }
+
+  Future<void> _collectUnusedProjectFiles(
+    Map<String, dynamic> current,
+    Map<String, dynamic>? backup,
+  ) async {
+    try {
+      await _cleanupOrphanedProjectFiles(current, backup);
+      await _cleanupUnusedFonts({
+        ..._fontPaths(current),
+        if (backup != null) ..._fontPaths(backup),
+      });
+      if (kIsWeb) {
+        await pruneBrowserProjectFiles({
+          ..._browserPaths(current),
+          if (backup != null) ..._browserPaths(backup),
+        });
+      }
+    } catch (_) {
+      // A storage cleanup failure must not interrupt project recovery.
+    }
   }
 
   List<double> _offsetJson(Offset value) => <double>[value.dx, value.dy];
@@ -1180,7 +1243,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             ..._imagePaths(previousBackup ?? <String, dynamic>{}),
           }..removeAll(retainedImages);
           obsolete.addAll(_pendingProjectFiles.difference(retainedImages));
-          await _cleanProjectImages(obsolete);
+          await _cleanProjectImages(obsolete, protectLivePhotos: true);
           _pendingProjectFiles
             ..removeAll(obsolete)
             ..removeAll(current);
@@ -1188,8 +1251,14 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             final obsoleteBrowser = _browserPaths(
               previousBackup ?? <String, dynamic>{},
             ).difference(browserPaths)
-              ..removeWhere((path) => path.contains('/custom_font_'));
+              ..removeAll(_liveFontPaths());
             await removeBrowserFiles(obsoleteBrowser);
+          }
+          if (_needsFontCleanup) {
+            await _cleanupUnusedFonts({
+              ..._fontPaths(data),
+              if (nextBackup != null) ..._fontPaths(nextBackup),
+            });
           }
         } catch (_) {
           // The new snapshot and its one-generation backup are already durable.
@@ -1222,6 +1291,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       if ((primaryRaw == null || primaryRaw.isEmpty) &&
           (backupRaw == null || backupRaw.isEmpty)) {
         _applyFirstLaunchDefaultDesign();
+        unawaited(_collectUnusedProjectFiles(const {}, null));
         _projectReadyForSave = true;
         _projectChangedDuringRestore = true;
         return;
@@ -1283,13 +1353,15 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           shouldRewrite = true;
         }
       }
+      _needsFontCleanup = _fontPaths(data).isNotEmpty ||
+          (backupData != null && _fontPaths(backupData).isNotEmpty);
+      final cleanup = _collectUnusedProjectFiles(data, backupData);
       if (_imagePaths(data).isNotEmpty ||
-          (backupData != null && _imagePaths(backupData).isNotEmpty)) {
-        try {
-          await _cleanupOrphanedProjectFiles(data, backupData);
-        } catch (_) {
-          // Cleanup is optional. Still open the saved project when it fails.
-        }
+          (backupData != null && _imagePaths(backupData).isNotEmpty) ||
+          _needsFontCleanup) {
+        await cleanup;
+      } else {
+        unawaited(cleanup);
       }
       final imageAPath = _projectPath(data['imageA']);
       final imageBPath = _projectPath(data['imageB']);
@@ -1670,7 +1742,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   }
 
   Future<void> restartProject() async {
-    if (_isRestartingProject || _isRestoringProject || busy) return;
+    if (_isRestartingProject || _isRestoringProject || busy ||
+        _androidGalleryOpen || _cutoutEditing) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1683,7 +1756,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       ),
     );
     if (confirmed != true || !mounted || _isRestartingProject ||
-        _isRestoringProject || busy) return;
+        _isRestoringProject || busy || _androidGalleryOpen || _cutoutEditing) return;
     final oldImages = <String>{
       ...[a, b, ..._inlineOriginalPhotos.values].whereType<File>().map((f) => f.path),
     };
@@ -2067,101 +2140,164 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     bool Function()? isCurrent,
     bool keepRemoverOpen = false,
   }) async {
-    if (!mounted || _isRestartingProject || !(isCurrent?.call() ?? true)) {
+    if (!mounted || _isRestartingProject || _cutoutEditing ||
+        !(isCurrent?.call() ?? true)) {
       return;
     }
     // A delayed gallery result must not overwrite a newer choice for this side.
+    final recoverable = _usesAndroidGallery;
+    if (recoverable && _androidGalleryOpen) return;
     final revision = (_photoPickRevisions[sideA] ?? 0) + 1;
     _photoPickRevisions[sideA] = revision;
     bool canApply() =>
         mounted &&
         !_isRestartingProject &&
         _photoPickRevisions[sideA] == revision &&
+        !_cutoutEditing &&
         (isCurrent?.call() ?? true);
+    SharedPreferences? prefs;
+    if (recoverable) _androidGalleryOpen = true;
     try {
-      final x = await picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 90,
-        maxWidth: 2400,
-        maxHeight: 2400,
-      );
+      if (recoverable) {
+        prefs = await SharedPreferences.getInstance();
+        if (!canApply()) return;
+        if (!await prefs.setString(_galleryTargetKey, sideA ? 'a' : 'b')) {
+          throw StateError('Could not save gallery target');
+        }
+      }
+      final x = await picker.pickImage(source: ImageSource.gallery);
       if (x == null || !canApply()) return;
+      await _usePickedPhoto(x, sideA, canApply, keepRemoverOpen: keepRemoverOpen);
+      if (recoverable && mounted) await _saveProject();
+    } catch (_) {
+      if (canApply()) msg('Could not select the photo.');
+    } finally {
+      if (recoverable) {
+        try {
+          await prefs?.remove(_galleryTargetKey);
+        } catch (_) {
+          // The platform picker consumes each completed result once.
+        } finally {
+          _androidGalleryOpen = false;
+        }
+      }
+    }
+  }
 
-      final operationDone = Completer<void>();
-      _inFlightProjectOperations.add(operationDone.future);
-      File? createdFile;
-      String? targetPath;
-      var applied = false;
+  @visibleForTesting
+  Future<void> recoverGalleryPhoto() async {
+    SharedPreferences? prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+      final side = prefs.getString(_galleryTargetKey);
+      final response = await picker.retrieveLostData();
+      final recovered = response.files;
+      if (!mounted || (side != 'a' && side != 'b')) return;
+      if (response.exception != null) throw response.exception!;
+      if (recovered == null || recovered.isEmpty) return;
+      await _usePickedPhoto(
+        recovered.first,
+        side == 'a',
+        () => mounted && !_isRestartingProject,
+      );
+      await _saveProject();
+    } catch (_) {
+      msg('Could not select the photo.');
+    } finally {
       try {
-        final projectDir = await _projectDirectory();
-        final extension = x.name.contains('.')
-            ? x.name.split('.').last.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '')
-            : 'jpg';
-        final uniqueName =
-            '${sideA ? 'side_a' : 'side_b'}_${DateTime.now().microsecondsSinceEpoch}.${extension.isEmpty ? 'jpg' : extension}';
-        targetPath = '${projectDir.path}/$uniqueName';
-        _inFlightProjectFiles.add(targetPath);
-        final newImageFile = kIsWeb
-            ? await projectFile(targetPath).writeAsBytes(await x.readAsBytes())
-            : await File(x.path).copy(targetPath);
-        createdFile = newImageFile;
-        if (!canApply()) return;
-        if (!kIsWeb) await FileImage(newImageFile).evict();
-        if (!canApply()) return;
+        await prefs?.remove(_galleryTargetKey);
+      } catch (_) {
+        // The platform picker consumes each completed result once.
+      } finally {
+        _androidGalleryOpen = false;
+      }
+    }
+  }
 
-        final previousPhoto = sideA ? a : b;
-        if (previousPhoto != null) {
-          _pendingProjectFiles.add(previousPhoto.path);
-        }
-        _pendingProjectFiles.add(newImageFile.path);
-        if (_isRestoringProject) {
-          _photoSidesChangedDuringRestore.add(sideA);
-        }
-        setState(() {
-          if (sideA) {
-            a = newImageFile;
-          } else {
-            b = newImageFile;
-          }
+  Future<void> _usePickedPhoto(
+    XFile x,
+    bool sideA,
+    bool Function() canApply, {
+    bool keepRemoverOpen = false,
+  }) async {
+    final operationDone = Completer<void>();
+    _inFlightProjectOperations.add(operationDone.future);
+    File? createdFile;
+    String? targetPath;
+    var applied = false;
+    try {
+      final projectDir = await _projectDirectory();
+      final extension = x.name.contains('.')
+          ? x.name.split('.').last.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '')
+          : 'jpg';
+      final uniqueName =
+          '${sideA ? 'side_a' : 'side_b'}_${DateTime.now().microsecondsSinceEpoch}.${extension.isEmpty ? 'jpg' : extension}';
+      targetPath = '${projectDir.path}/$uniqueName';
+      _inFlightProjectFiles.add(targetPath);
+      final newImageFile = kIsWeb
+          ? await projectFile(targetPath).writeAsBytes(await x.readAsBytes())
+          : await File(x.path).copy(targetPath);
+      createdFile = newImageFile;
+      if (!canApply()) return;
+      if (!kIsWeb) await FileImage(newImageFile).evict();
+      if (!canApply()) return;
 
-          // A replacement photo starts with its own default crop/zoom.
-          // Keep the opposite side's photo and transform untouched.
-          _photoBackgrounds.remove(sideA);
-          _inlineOriginalPhotos.remove(sideA);
-          _photoPanel = null;
-          showTextTools = false;
-          _editorOptions = null;
-          _photoScales[sideA] = 1.0;
-          _photoOffsets[sideA] = Offset.zero;
-          _photoStartScales[sideA] = 1.0;
-          _templatePhotoScales[sideA] = 1.0;
-          _templatePhotoOffsets[sideA] = Offset.zero;
-          // Explicitly choosing a photo overrides the sticky text lock.
+      final previousPhoto = sideA ? a : b;
+      if (previousPhoto != null) {
+        _pendingProjectFiles.add(previousPhoto.path);
+        unawaited(projectImageProvider(previousPhoto).evict());
+      }
+      _pendingProjectFiles.add(newImageFile.path);
+      if (_isRestoringProject) {
+        _photoSidesChangedDuringRestore.add(sideA);
+      }
+      setState(() {
+        if (sideA) {
+          a = newImageFile;
+        } else {
+          b = newImageFile;
+        }
+
+        // A replacement photo starts with its own default crop/zoom.
+        // Keep the opposite side's photo and transform untouched.
+        _photoBackgrounds.remove(sideA);
+        final original = _inlineOriginalPhotos.remove(sideA);
+        if (original != null) _pendingProjectFiles.add(original.path);
+        _photoSourceRevisions.update(sideA, (revision) => revision + 1,
+            ifAbsent: () => 1);
+        _photoPanel = null;
+        showTextTools = false;
+        _editorOptions = null;
+        _photoScales[sideA] = 1.0;
+        _photoOffsets[sideA] = Offset.zero;
+        _photoStartScales[sideA] = 1.0;
+        _templatePhotoScales[sideA] = 1.0;
+        _templatePhotoOffsets[sideA] = Offset.zero;
+        // Explicitly choosing a photo overrides the sticky text lock.
+        if (keepRemoverOpen) {
+          _setMainRemoverSide(sideA);
+        } else {
           _clearCanvasSelection();
-          if (keepRemoverOpen) {
-            _setMainRemoverSide(sideA);
-          } else if (selectedReadyMadeTemplate == null) {
+          if (selectedReadyMadeTemplate == null) {
             _selectCanvasObject(photoSideA: sideA);
           } else {
             _selectCanvasObject(templatePhotoSideA: sideA);
           }
-        });
-        applied = true;
-      } finally {
-        if (targetPath != null) _inFlightProjectFiles.remove(targetPath);
-        try {
-          if (!applied && targetPath != null) {
-            _pendingProjectFiles.remove(targetPath);
-            final unfinished = createdFile ?? projectFile(targetPath);
-            if (await unfinished.exists()) await unfinished.delete();
-          }
-        } finally {
-          operationDone.complete();
-          _inFlightProjectOperations.remove(operationDone.future);
         }
+      });
+      applied = true;
+    } finally {
+      if (targetPath != null) _inFlightProjectFiles.remove(targetPath);
+      try {
+        if (!applied && targetPath != null) {
+          _pendingProjectFiles.remove(targetPath);
+          final unfinished = createdFile ?? projectFile(targetPath);
+          if (await unfinished.exists()) await unfinished.delete();
+        }
+      } finally {
+        operationDone.complete();
+        _inFlightProjectOperations.remove(operationDone.future);
       }
-    } catch (_) {
-      if (canApply()) msg('Could not select the photo.');
     }
   }
 
@@ -2412,6 +2548,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         ),
         onPick: pick,
         onName: editSideLabelText,
+        photoImageBuilder: preview ? null : _cutoutImageBuilder,
         selectedSideA: _selectedTemplatePhotoSideA,
         onSelect: _selectTemplatePhoto,
         onTransform: _transformTemplatePhoto,
@@ -2439,6 +2576,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           sideA,
           fallback: const ColoredBox(color: Color(0xff171c27)),
         ),
+        photoImageBuilder: preview ? null : _cutoutImageBuilder,
         selectedSideA: _selectedTemplatePhotoSideA,
         onPickPhoto: pick,
         onEditName: editSideLabelText,
@@ -2462,6 +2600,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           sideA,
           fallback: const ColoredBox(color: Colors.black),
         ),
+        photoImageBuilder: preview ? null : _cutoutImageBuilder,
         selectedSideA: _selectedTemplatePhotoSideA,
         onPickPhoto: pick,
         onEditName: editSideLabelText,
@@ -2485,6 +2624,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           sideA,
           fallback: const ColoredBox(color: Color(0xff080808)),
         ),
+        photoImageBuilder: preview ? null : _cutoutImageBuilder,
         selectedSideA: _selectedTemplatePhotoSideA,
         onPickPhoto: pick,
         onEditName: editSideLabelText,
@@ -2508,6 +2648,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           sideA,
           fallback: const ColoredBox(color: Color(0xff171923)),
         ),
+        photoImageBuilder: preview ? null : _cutoutImageBuilder,
         selectedSideA: _selectedTemplatePhotoSideA,
         onPickPhoto: pick,
         onEditName: editSideLabelText,
@@ -2525,6 +2666,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           return TemplatePhotoViewport(
             key: ValueKey('editor-photo-viewport-${sideA ? "A" : "B"}'),
             file: photo,
+            imageBuilder: preview ? null : _cutoutImageBuilder(sideA),
             background: _templatePhotoBackground(
               sideA,
               fallback: DecoratedBox(
@@ -2707,6 +2849,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           return TemplatePhotoViewport(
             key: ValueKey('editor-photo-viewport-${sideA ? "A" : "B"}'),
             file: photo,
+            imageBuilder: preview ? null : _cutoutImageBuilder(sideA),
             background: _templatePhotoBackground(
               sideA,
               fallback: const ColoredBox(color: Color(0xFF050505)),
@@ -4188,11 +4331,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       if (!isCurrent()) return;
       final file = projectFile(path);
       staged = file;
+      _inFlightProjectFiles.add(path);
       await file.writeAsBytes(bytes, flush: true);
       if (!isCurrent()) return;
       _rememberTextEdit();
       setState(() {
         _loadedCustomFontFamilies.add(family);
+        _needsFontCleanup = true;
         customFontPaths[index] = path;
         textFonts[index] = family;
       });
@@ -4203,6 +4348,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     } finally {
       try {
         final file = staged;
+        if (file != null) _inFlightProjectFiles.remove(file.path);
         if (file != null && !committed) {
           try {
             await file.delete();
@@ -5139,7 +5285,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   }
 
   void openBackgroundRemover() {
-    if (busy) return;
+    if (busy || _cutoutEditing) return;
     setState(() {
       if (_mainRemoverSide != null) {
         _closeMainRemover();
@@ -5354,6 +5500,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   }
 
   void openLetterStyleGallery(bool sideA) {
+    if (_cutoutEditing) return;
     final options = sideA ? _EditorOptions.aStyle : _EditorOptions.bStyle;
     if (_editorOptions == options) {
       _closeEditorOptions();
@@ -5865,6 +6012,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     final isGlowTool = title == 'Glow';
     final originalTap = tap;
     tap = () {
+      if (_cutoutEditing) return;
       final previousOptions = _editorOptions;
       if (title != 'VS Styles' && isVsSelected && mounted) {
         setState(() => isVsSelected = false);
@@ -6283,6 +6431,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   );
 
   _PhotoPanel? _photoPanel;
+  bool get _cutoutEditing => _brushKey.currentState?.editing == true;
+
   bool? _mainRemoverSide;
   int _mainRemoverSession = 0;
   GlobalKey<BackgroundRemoverPageState> _brushKey = GlobalKey();
@@ -6343,10 +6493,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     });
   }
 
-  void _closePhotoTools() => setState(() {
-    _photoPanel = null;
-    _clearCanvasSelection();
-  });
+  void _closePhotoTools() {
+    if (_cutoutEditing) return;
+    setState(() {
+      _photoPanel = null;
+      _clearCanvasSelection();
+    });
+  }
 
   void _fitWholePhoto(bool sideA) {
     setState(() {
@@ -6450,7 +6603,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           ? _mainRemoverSide == sideA && _mainRemoverSession == session
           : _photoToolsSide == sideA && _photoPanel == _PhotoPanel.remover) &&
           (sideA ? a : b)?.path == source?.path;
-      final identity = '$mainRemover-$sideA-$session';
+      final identity = '$mainRemover-$sideA-$session-${_photoSourceRevisions[sideA] ?? 0}';
       if (identity != _brushIdentity) {
         _brushKey = GlobalKey();
         _brushIdentity = identity;
@@ -6458,6 +6611,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       return BackgroundRemoverPage(
         key: _brushKey,
         onCanvasChanged: _refreshCutoutPreview,
+        onCutoutWrite: (path, writing) {
+          if (writing) {
+            _inFlightProjectFiles.add(path);
+          } else {
+            _inFlightProjectFiles.remove(path);
+          }
+        },
         onSelectSide: mainRemover ? (side) => setState(() => _setMainRemoverSide(side)) : null,
         onUpload: mainRemover ? () => _uploadMainRemoverPhoto(sideA) : null,
         initialOriginal: _inlineOriginalPhotos[sideA],
@@ -6471,17 +6631,32 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           if (source == null || target != sideA || !stillActive()) {
             throw StateError('The selected photo changed.');
           }
-          // Keep the original in a distinct file before autosave overwrites the
-          // persisted side image. The stable widget key retains the live mask.
           if (!_inlineOriginalPhotos.containsKey(sideA)) {
             final dir = await _projectDirectory();
-            final original = await source.copy('${dir.path}/inline_original_${sideA ? 'a' : 'b'}_${DateTime.now().microsecondsSinceEpoch}.img');
-            if (!stillActive()) {
-              await original.delete();
-              throw StateError('The selected photo changed.');
+            if (!stillActive()) throw StateError('The selected photo changed.');
+            // Gallery imports already have immutable project paths.
+            if (source.parent.path == dir.path) {
+              _inlineOriginalPhotos[sideA] = source;
+            } else {
+              final path = '${dir.path}/inline_original_${sideA ? 'a' : 'b'}_'
+                  '${DateTime.now().microsecondsSinceEpoch}.img';
+              _inFlightProjectFiles.add(path);
+              try {
+                final original = await source.copy(path);
+                if (!stillActive()) throw StateError('The selected photo changed.');
+                _inlineOriginalPhotos[sideA] = original;
+              } catch (_) {
+                final partial = projectFile(path);
+                if (await partial.exists()) await partial.delete();
+                rethrow;
+              } finally {
+                _inFlightProjectFiles.remove(path);
+              }
             }
-            _inlineOriginalPhotos[sideA] = original;
           }
+          _pendingProjectFiles.add(source.path);
+          _pendingProjectFiles.add(cutout.path);
+          unawaited(projectImageProvider(source).evict());
           setState(() {
             if (sideA) {
               a = cutout;
@@ -6543,7 +6718,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     bool? templatePhotoSideA,
   }) {
     // Selected text is the editing target until another text is tapped or deleted.
-    if (_textOwnsCanvasGestures && textIndex == null) return;
+    if (_cutoutEditing || (_textOwnsCanvasGestures && textIndex == null)) return;
     if (_mainRemoverSide != null) {
       final target = photoSideA ?? templatePhotoSideA;
       if (target != null) {
@@ -6698,6 +6873,44 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     );
   }
 
+  PhotoViewportImageBuilder? _cutoutImageBuilder(bool sideA) {
+    final activeSide = _mainRemoverSide ??
+        (_photoPanel == _PhotoPanel.remover ? _photoToolsSide : null);
+    final brush = activeSide == sideA ? _brushKey.currentState : null;
+    if (brush == null || !brush.manualBrush || isExportingPoster) return null;
+    return (image, viewport) => Builder(builder: (context) {
+      void stroke(Offset position, bool start) {
+        final box = context.findRenderObject()! as RenderBox;
+        final zoom = (box.localToGlobal(const Offset(1, 0)) -
+                box.localToGlobal(Offset.zero)).distance;
+        brush.canvasStroke(position, viewport, start: start, zoom: zoom);
+      }
+
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (event) => stroke(event.localPosition, true),
+        onPanUpdate: (event) => stroke(event.localPosition, false),
+        onPanEnd: (_) => brush.finishCanvasStroke(),
+        onPanCancel: brush.finishCanvasStroke,
+        onTapUp: (event) {
+          stroke(event.localPosition, true);
+          unawaited(brush.finishCanvasStroke());
+        },
+        child: ListenableBuilder(
+          listenable: brush.livePreview,
+          builder: (_, __) {
+            final live = brush.livePixels;
+            return live == null ? image : Image.memory(
+              live,
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+            );
+          },
+        ),
+      );
+    });
+  }
+
   Widget photoSlot(bool sideA) {
     final file = sideA ? a : b;
     final label = sideA ? selectedASideLabel : selectedBSideLabel;
@@ -6711,8 +6924,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         !isExportingPoster &&
         _selectedPhotoSideA == sideA;
     final isUrduLabelText = RegExp(r'[\u0600-\u06FF]').hasMatch(labelText);
-    final brush = (_mainRemoverSide ?? (_photoPanel == _PhotoPanel.remover ? _photoToolsSide : null)) == sideA
-        ? _brushKey.currentState : null;
     return GestureDetector(
       onTap: () {
         if (file == null) {
@@ -6771,36 +6982,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 _photoOffsets[sideA] = offset;
                 _scheduleProjectSave();
               },
-              imageBuilder: (image, viewport) {
-                if (brush == null || !brush.manualBrush || isExportingPoster) {
-                  return image;
-                }
-                final live = brush.livePixels;
-                void stroke(Offset position, bool start) => brush.canvasStroke(
-                  position,
-                  viewport,
-                  start: start,
-                  zoom: _photoScales[sideA] ?? 1,
-                );
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onPanStart: (event) => stroke(event.localPosition, true),
-                  onPanUpdate: (event) => stroke(event.localPosition, false),
-                  onPanEnd: (_) => brush.finishCanvasStroke(),
-                  onPanCancel: brush.finishCanvasStroke,
-                  onTapUp: (event) {
-                    stroke(event.localPosition, true);
-                    unawaited(brush.finishCanvasStroke());
-                  },
-                  child: live == null
-                      ? image
-                      : Image.memory(
-                          live,
-                          fit: BoxFit.contain,
-                          gaplessPlayback: true,
-                        ),
-                );
-              },
+              imageBuilder: _cutoutImageBuilder(sideA),
             )
           else
             Center(child: Column(
@@ -6913,7 +7095,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         _photoToolsSide == null &&
         _templatePhotoBackgroundSide == null,
     onPopInvokedWithResult: (didPop, _) {
-      if (didPop || _isRestartingProject) return;
+      if (didPop || _isRestartingProject || _cutoutEditing) return;
       if (_mainRemoverSide != null) {
         setState(_closeMainRemover);
       } else if (_photoToolsSide != null) {

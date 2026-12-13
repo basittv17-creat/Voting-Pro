@@ -22,6 +22,7 @@ class MetallicVsBattleTemplate extends StatefulWidget {
     this.onPhotoSelected,
     this.selectedSideA,
     this.photoBackgroundBuilder,
+    this.photoImageBuilder,
   });
 
   final File? photoA;
@@ -39,6 +40,7 @@ class MetallicVsBattleTemplate extends StatefulWidget {
   final void Function(bool sideA, double scale, Offset offset)? onPhotoTransform;
   final ValueChanged<bool>? onPhotoSelected;
   final bool? selectedSideA;
+  final PhotoViewportImageBuilder? Function(bool)? photoImageBuilder;
   final Widget Function(bool sideA)? photoBackgroundBuilder;
 
   @override
@@ -77,6 +79,7 @@ class _MetallicVsBattleTemplateState extends State<MetallicVsBattleTemplate> {
     return TemplatePhotoViewport(
       borderRadius: BorderRadius.circular(84),
       file: file,
+      imageBuilder: widget.photoImageBuilder?.call(sideA),
       background: widget.photoBackgroundBuilder?.call(sideA) ??
           const ColoredBox(color: Color(0x00000000)),
       scale: sideA ? _scaleA : _scaleB,

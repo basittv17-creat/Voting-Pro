@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+// ignore: depend_on_referenced_packages
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
+import 'package:voting_pro/widgets/bg_remover_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,6 +27,27 @@ class _TestProjectDirectoryProvider extends PathProviderPlatform {
 
   @override
   Future<String?> getApplicationDocumentsPath() async => directory.path;
+}
+
+class _Gallery extends ImagePickerPlatform {
+  XFile? next;
+
+  @override
+  Future<XFile?> getImageFromSource({
+    required ImageSource source,
+    ImagePickerOptions options = const ImagePickerOptions(),
+  }) async =>
+      next;
+}
+
+Future<void> _waitFor(WidgetTester tester, bool Function() condition) async {
+  for (var attempt = 0; attempt < 100 && !condition(); attempt++) {
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 20),
+        ));
+    await tester.pump();
+  }
+  expect(condition(), isTrue);
 }
 
 Future<void> _openRestoredEditor(WidgetTester tester) async {
@@ -54,6 +78,89 @@ File _transparentPhoto(Directory directory, String name, int red) {
 void main() {
   setUp(() => AppLanguage.current = 'en');
   tearDown(() => AppLanguage.current = 'en');
+
+  testWidgets('Dock uploads reset brush history and edit the template portrait',
+      (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync('voting-cutout-dock-');
+    final provider = PathProviderPlatform.instance;
+    final picker = ImagePickerPlatform.instance;
+    final gallery = _Gallery();
+    PathProviderPlatform.instance = _TestProjectDirectoryProvider(root);
+    ImagePickerPlatform.instance = gallery;
+    addTearDown(() {
+      PathProviderPlatform.instance = provider;
+      ImagePickerPlatform.instance = picker;
+      root.deleteSync(recursive: true);
+    });
+    SharedPreferences.setMockInitialValues({
+      _projectKey: jsonEncode({
+        'selectedReadyMadeTemplate': 'royal_a_vs_b_battle',
+      }),
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 820);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await _openRestoredEditor(tester);
+    final state = tester.state(find.byType(Editor)) as dynamic;
+    final open = find.text('BG Remover');
+    await tester.ensureVisible(open);
+    await tester.pump();
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    final manual = find.widgetWithText(OutlinedButton, 'Custom Remove');
+    expect(tester.widget<OutlinedButton>(manual).onPressed, isNull);
+
+    Future<void> upload(String name, int red) async {
+      gallery.next = XFile(_transparentPhoto(root, name, red).path);
+      final button = find.byTooltip('Upload Your Picture');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await _waitFor(
+          tester,
+          () =>
+              tester.widget<OutlinedButton>(manual).onPressed != null &&
+              find
+                  .text('Image ready • Auto or Manual editing')
+                  .evaluate()
+                  .isNotEmpty);
+    }
+
+    await upload('first', 210);
+    final first = (state.a as File).path;
+    await tester.tap(manual);
+    await tester.pumpAndSettle();
+    final portrait = find.byKey(const ValueKey('editor-photo-viewport-A'));
+    expect(
+        tester.widget<TemplatePhotoViewport>(portrait).imageBuilder, isNotNull);
+    final photo = find.descendant(of: portrait, matching: find.byType(Image));
+    final rect = tester.getRect(photo);
+    final painted =
+        applyBoxFit(BoxFit.contain, const Size(48, 64), rect.size).destination;
+    await tester.tapAt(rect.center + Offset(painted.width * 0.13, 0));
+    await _waitFor(tester, () => (state.a as File).path != first);
+    final cutout = state.a as File;
+    expect(cutout.path, contains('voting_pro_cutout_'));
+    expect(img.decodePng(cutout.readAsBytesSync())!.getPixel(30, 32).a, 0);
+    expect(state.b, isNull);
+
+    await upload('replacement', 45);
+    expect(
+        tester
+            .state<BackgroundRemoverPageState>(
+              find.byType(BackgroundRemoverPage),
+            )
+            .manualBrush,
+        isFalse);
+    final replacement = img.decodePng((state.a as File).readAsBytesSync())!;
+    expect(replacement.getPixel(30, 32).r, 45);
+    expect(replacement.getPixel(30, 32).a, 255);
+    expect(find.byTooltip('Undo'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'Ready-made templates open independent A/B background panels after cutout',
@@ -210,6 +317,37 @@ void main() {
           );
           expect(selectionBox, findsNothing, reason: template);
         }
+        final editor = tester.state(find.byType(Editor)) as dynamic;
+        editor.openBackgroundRemover();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        final manual = find.widgetWithText(OutlinedButton, 'Custom Remove');
+        await _waitFor(tester,
+            () => tester.widget<OutlinedButton>(manual).onPressed != null);
+        await tester.tap(manual);
+        await tester.pumpAndSettle();
+        final target = find.byWidgetPredicate((widget) =>
+            widget is TemplatePhotoViewport &&
+            widget.file?.path == photoB.path);
+        final protected = find.byWidgetPredicate((widget) =>
+            widget is TemplatePhotoViewport &&
+            widget.file?.path == photoA.path);
+        expect(tester.widget<TemplatePhotoViewport>(target).imageBuilder,
+            isNotNull,
+            reason: template);
+        expect(tester.widget<TemplatePhotoViewport>(protected).imageBuilder,
+            isNull,
+            reason: template);
+        final image = find.descendant(of: target, matching: find.byType(Image));
+        final rect = tester.getRect(image);
+        final painted =
+            applyBoxFit(BoxFit.contain, const Size(48, 64), rect.size)
+                .destination;
+        await tester.tapAt(rect.center + Offset(painted.width * 0.1, 0));
+        await _waitFor(tester, () => (editor.b as File).path != photoB.path);
+        final cutout = img.decodePng((editor.b as File).readAsBytesSync())!;
+        expect(cutout.getPixel(28, 32).a, lessThan(255), reason: template);
+        expect((editor.a as File).path, photoA.path, reason: template);
         expect(tester.takeException(), isNull, reason: template);
       }
       await tester.pumpWidget(const SizedBox.shrink());

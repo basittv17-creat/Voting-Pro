@@ -9,7 +9,9 @@ import 'photo_scene.dart';
 
 bool _hasPhotoTransparency(Uint8List bytes) {
   final image = img.decodeImage(bytes);
-  return image != null && image.any((pixel) => pixel.a < pixel.maxChannelValue);
+  if (image == null) throw const FormatException('Could not decode photo');
+  if (!image.hasPalette && !image.hasAlpha) return false;
+  return image.any((pixel) => pixel.a < pixel.maxChannelValue);
 }
 
 class PhotoBackgroundSettings extends StatefulWidget {

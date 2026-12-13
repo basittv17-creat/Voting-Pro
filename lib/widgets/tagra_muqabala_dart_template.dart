@@ -50,6 +50,7 @@ class TagraMuqabalaDartTemplate extends StatefulWidget {
     this.onPhotoSelected,
     this.selectedSideA,
     this.photoBackgroundBuilder,
+    this.photoImageBuilder,
   });
 
   final File? photoA;
@@ -69,6 +70,7 @@ class TagraMuqabalaDartTemplate extends StatefulWidget {
       onPhotoTransform;
   final ValueChanged<bool>? onPhotoSelected;
   final bool? selectedSideA;
+  final PhotoViewportImageBuilder? Function(bool)? photoImageBuilder;
   final Widget Function(bool sideA)? photoBackgroundBuilder;
 
   @override
@@ -122,6 +124,7 @@ class _TagraMuqabalaDartTemplateState
     return TemplatePhotoViewport(
       key: ValueKey('tagra-photo-' + (sideA ? 'A' : 'B')),
       file: file,
+      imageBuilder: widget.photoImageBuilder?.call(sideA),
       borderRadius: BorderRadius.circular(18),
       // Clear of the crests and central VS emblem.
       photoInsets: widget.style._centerCrests

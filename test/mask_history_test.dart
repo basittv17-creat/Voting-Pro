@@ -4,6 +4,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:voting_pro/services/mask_history.dart';
 
 void main() {
+  test('Current alpha survives reopening alongside Undo and Redo', () async {
+    final root = await Directory.systemTemp.createTemp();
+    addTearDown(() => root.delete(recursive: true));
+    final cutout = File('${root.path}/cutout.png');
+    final current = Uint8List.fromList([19, 65, 177, 255]);
+    final previous = Uint8List.fromList([255, 255, 255, 255]);
+    final next = Uint8List.fromList([0, 0, 0, 0]);
+    await MaskHistory.save(cutout, 2, 2, [previous], [next], current: current);
+    final loaded = await MaskHistory.load(cutout, 2, 2);
+    expect(loaded.current, current);
+    expect(loaded.undo.single, previous);
+    expect(loaded.redo.single, next);
+  });
+
   test(
     'Cutout histories are independent, bounded and safe after truncation',
     () async {
