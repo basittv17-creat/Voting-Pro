@@ -35,11 +35,17 @@ gradle.beforeSettings { settings ->
     addCentralMirror(repos)
     if (settings.settingsDir.path.endsWith("/packages/flutter_tools/gradle")) {
         repos.gradlePluginPortal()
+        // Flutter resolves compileClasspath from settings and forbids
+        // project repositories in its included Gradle build.
+        addCentralMirror(settings.dependencyResolutionManagement.repositories)
     }
 }
 gradle.beforeProject { project ->
-    if (project.rootDir.path.endsWith("/packages/flutter_tools/gradle")) {
-        addCentralMirror(project.buildscript.repositories)
+    addCentralMirror(project.buildscript.repositories)
+    if (project == project.rootProject && project.rootDir.name == "android") {
+        // Register before the generated root script adds mavenCentral()
+        // for the app and its plugins. Keep the original repositories.
+        project.allprojects { target -> addCentralMirror(target.repositories) }
     }
 }
 GRADLE
