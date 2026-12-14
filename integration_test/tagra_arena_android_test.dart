@@ -19,6 +19,9 @@ class _Gallery extends ImagePickerPlatform {
   XFile? next;
 
   @override
+  Future<LostDataResponse> getLostData() async => LostDataResponse.empty();
+
+  @override
   Future<XFile?> getImageFromSource({
     required ImageSource source,
     ImagePickerOptions options = const ImagePickerOptions(),
@@ -34,6 +37,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     const project = 'voting_pro_project_v1';
     await prefs.remove(project);
+    await prefs.remove('voting_pro_pending_gallery_side');
     final dir = await getTemporaryDirectory();
     final gallery = _Gallery();
     final originalPicker = ImagePickerPlatform.instance;
@@ -77,11 +81,18 @@ void main() {
     final editorToolbar = find.byKey(const PageStorageKey('main-toolbar'));
     expect(editorToolbar, findsOneWidget);
     expect(tester.getSize(editorToolbar).width, greaterThan(0));
+    expect(find.text('Could not select the photo.'), findsNothing);
 
     Future<void> tap(Finder f) async {
       expect(f, findsOneWidget);
       await tester.ensureVisible(f);
       await settle();
+      // Successful save/share notifications may briefly cover the toolbar.
+      // Wait for the actual control to receive pointer events.
+      for (var i = 0; i < 60 && f.hitTestable().evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(f.hitTestable(), findsOneWidget);
       await tester.tap(f);
       await settle();
     }

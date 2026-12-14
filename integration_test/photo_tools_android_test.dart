@@ -22,6 +22,9 @@ class _PhotoLayoutGallery extends ImagePickerPlatform {
   int opens = 0;
 
   @override
+  Future<LostDataResponse> getLostData() async => LostDataResponse.empty();
+
+  @override
   Future<XFile?> getImageFromSource({
     required ImageSource source,
     ImagePickerOptions options = const ImagePickerOptions(),

@@ -17,6 +17,13 @@ import 'package:voting_pro/widgets/template_photo_viewport.dart';
 class _Gallery extends ImagePickerPlatform {
   XFile? nextImage;
   Future<XFile?>? pendingImage;
+  bool failRecovery = false;
+
+  @override
+  Future<LostDataResponse> getLostData() async {
+    if (failRecovery) throw StateError('Recovery unavailable');
+    return LostDataResponse.empty();
+  }
 
   @override
   Future<XFile?> getImageFromSource({
@@ -37,6 +44,30 @@ class _TestProjectDirectory extends PathProviderPlatform {
 }
 
 void main() {
+  testWidgets('Gallery recovery only reports failures with a pending side',
+      (tester) async {
+    final originalPicker = ImagePickerPlatform.instance;
+    final gallery = _Gallery()..failRecovery = true;
+    ImagePickerPlatform.instance = gallery;
+    addTearDown(() => ImagePickerPlatform.instance = originalPicker);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const MaterialApp(home: Editor()));
+    await tester.pumpAndSettle();
+    final dynamic editor = tester.state(find.byType(Editor));
+    const pendingKey = 'voting_pro_pending_gallery_side';
+    final prefs = await SharedPreferences.getInstance();
+    await (editor.recoverGalleryPhoto() as Future<void>);
+    await tester.pumpAndSettle();
+    expect(find.text('Could not select the photo.'), findsNothing);
+    await prefs.setString(pendingKey, 'a');
+    await (editor.recoverGalleryPhoto() as Future<void>);
+    await tester.pumpAndSettle();
+    expect(find.text('Could not select the photo.'), findsOneWidget);
+    expect(prefs.getString(pendingKey), isNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Replacing Photo A preserves Photo B and its drag offset', (
     tester,
   ) async {

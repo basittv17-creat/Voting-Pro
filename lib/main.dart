@@ -2210,9 +2210,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   @visibleForTesting
   Future<void> recoverGalleryPhoto() async {
     SharedPreferences? prefs;
+    String? side;
     try {
       prefs = await SharedPreferences.getInstance();
-      final side = prefs.getString(_galleryTargetKey);
+      side = prefs.getString(_galleryTargetKey);
       final response = await picker.retrieveLostData();
       final recovered = response.files;
       if (!mounted || (side != 'a' && side != 'b')) return;
@@ -2225,7 +2226,12 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       );
       await _saveProject();
     } catch (_) {
-      msg('Could not select the photo.');
+      // Drain platform recovery on startup, but report an import failure
+      // only when this project actually has a pending photo selection.
+      // A recovery error without a target cannot affect either portrait.
+      if (side == 'a' || side == 'b') {
+        msg('Could not select the photo.');
+      }
     } finally {
       try {
         await prefs?.remove(_galleryTargetKey);
