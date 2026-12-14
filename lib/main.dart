@@ -14,6 +14,7 @@ import 'services/project_image.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'widgets/photo_background_settings.dart';
 import 'widgets/photo_scene.dart';
+import 'widgets/poster_signature.dart';
 import 'widgets/letter_artwork.dart';
 import 'widgets/procedural_frame_preview.dart';
 import 'widgets/side_label_artwork.dart';
@@ -2998,6 +2999,15 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
 
 
+  String? get _posterDesign {
+    if (selectedReadyMadeTemplate != null) return selectedReadyMadeTemplate;
+    if (selectedStylishFrame == null) return null;
+    for (final option in _readyTemplateOptions) {
+      if (option.frame == selectedStylishFrame) return option.key;
+    }
+    return selectedStylishFrame;
+  }
+
   void readyMadeTemplatesTool() => _toggleEditorOptions(_EditorOptions.templates);
 
   void _selectReadyMadeTemplate(String templateKey) {
@@ -3264,7 +3274,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                             ]
                           : null,
                     ),
-                    child: _buildReadyTemplateThumbnail(context, template),
+                    child: CustomPaint(
+                      foregroundPainter: PosterSignature(template.key, thumbnail: true),
+                      child: _buildReadyTemplateThumbnail(context, template),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 5),
@@ -7278,7 +7291,12 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           }
         },
         child: Stack(children: [
-          Screenshot(key: _posterCaptureKey, controller: shot, child: AspectRatio(aspectRatio: canvasRatio, child: Container(
+          Screenshot(key: _posterCaptureKey, controller: shot, child: AspectRatio(aspectRatio: canvasRatio, child: CustomPaint(
+        foregroundPainter: switch (_posterDesign) {
+          final String id => PosterSignature(id),
+          null => null,
+        },
+        child: Container(
         padding: selectedReadyMadeTemplate == null ? const EdgeInsets.all(7) : EdgeInsets.zero,
         decoration: selectedReadyMadeTemplate == null
             ? BoxDecoration(color: background, border: Border.all(color: frameColor, width: frameWidth))
@@ -8222,7 +8240,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           if (selectedReadyMadeTemplate != null)
             Positioned.fill(child: _buildReadyMadeTemplateArtwork()),
         ]),
-      ))),
+      )))),
           if (_showPosterGuides)
             Positioned.fill(
               child: PosterGuides(story: canvasRatio == 9 / 16),

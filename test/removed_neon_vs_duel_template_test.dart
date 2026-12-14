@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voting_pro/main.dart';
+import 'package:voting_pro/widgets/poster_signature.dart';
 import 'package:voting_pro/widgets/tagra_muqabala_dart_template.dart';
 
 void main() {
@@ -174,9 +175,25 @@ void main() {
             findsOneWidget,
           );
         }
+        final signature = find.byWidgetPredicate((widget) =>
+            widget is CustomPaint &&
+            widget.foregroundPainter is PosterSignature);
+        final tile =
+            find.ancestor(of: item, matching: find.byType(InkWell)).first;
+        final preview = tester
+            .widget<CustomPaint>(
+              find.descendant(of: tile, matching: signature),
+            )
+            .foregroundPainter! as PosterSignature;
+        expect(preview.thumbnail, isTrue);
+        expect(PosterSignature.placements.containsKey(preview.id), entry.value);
         await tester.tap(item);
         await tester.pumpAndSettle();
         expect(list, findsNothing);
+        final artwork = tester.widget<CustomPaint>(signature).foregroundPainter!
+            as PosterSignature;
+        expect(artwork.id, preview.id, reason: entry.key);
+        expect(artwork.thumbnail, isFalse);
         dedicatedArtwork = entry.value;
         if (style != null) {
           final poster = tester.widget<TagraMuqabalaDartTemplate>(
