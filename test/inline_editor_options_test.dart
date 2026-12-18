@@ -267,8 +267,12 @@ void main() {
     await tester.tap(banner);
     await tester.pumpAndSettle();
     final poster = find.byType(Screenshot);
-    final size = tester.getSize(poster);
+    final artwork = find.byKey(const ValueKey('poster-artwork'));
+    final size = tester.getSize(artwork);
     expect(size.width / size.height, closeTo(2, 0.001));
+    final capture = tester.getSize(poster);
+    expect(capture.width, closeTo(size.width, 0.01));
+    expect(capture.height - size.height, closeTo(size.width / 8, 0.01));
     await _tapTool(tester, 'Emoji');
     await tester.tap(find.byTooltip('⭐'));
     await tester.pumpAndSettle();

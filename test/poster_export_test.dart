@@ -100,7 +100,12 @@ void main() {
     final plain = await _capturePoster(tester);
     final header = ByteData.sublistView(plain);
     expect(header.getUint32(16), closeTo(1080, 1));
-    expect(header.getUint32(20), closeTo(1920, 1));
+    // The original 1080 × 1920 artwork is unchanged; the 8:1 brand strip
+    // adds 135 pixels above it in the exported PNG.
+    final artwork = find.byKey(const ValueKey('poster-artwork'));
+    final artSize = tester.getSize(artwork);
+    expect(artSize.width / artSize.height, closeTo(9 / 16, 0.001));
+    expect(header.getUint32(20), closeTo(2055, 1));
 
     final guidesChip = find.widgetWithText(FilterChip, 'Show layout guides');
     await tester.ensureVisible(guidesChip);
@@ -108,6 +113,7 @@ void main() {
     await tester.pumpAndSettle();
     final guides = find.byType(PosterGuides);
     expect(tester.widget<PosterGuides>(guides).story, isTrue);
+    expect(tester.getRect(guides), tester.getRect(artwork));
     expect(
       find.descendant(of: find.byType(Screenshot), matching: guides),
       findsNothing,

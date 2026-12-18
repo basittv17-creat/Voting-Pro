@@ -2362,7 +2362,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       final size = _posterCaptureKey.currentContext?.size;
       if (size == null || !size.isFinite || size.isEmpty) return null;
       // Use the design's aspect ratio instead of the device's pixel density.
-      final pixelRatio = math.min(1080 / math.min(size.width, size.width / canvasRatio),
+      final pixelRatio = math.min(
+          1080 / math.min(size.width, size.width / canvasRatio),
           3840 / size.longestSide);
       return await shot.capture(pixelRatio: pixelRatio);
     } finally {
@@ -8232,10 +8233,14 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       )),
       ])),
           if (_showPosterGuides)
-            Positioned(left: 0, right: 0, bottom: 0,
-              child: AspectRatio(aspectRatio: canvasRatio,
-                child: PosterGuides(story: canvasRatio == 9 / 16)),
-            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: AspectRatio(
+                aspectRatio: canvasRatio,
+                child: PosterGuides(story: canvasRatio == 9 / 16),
+              ),
             ),
         ]),
       ),

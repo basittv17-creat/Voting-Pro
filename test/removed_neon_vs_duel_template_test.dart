@@ -180,7 +180,8 @@ void main() {
         expect(list, findsNothing);
         expect(find.byType(PosterSignature), findsOneWidget);
         final strip = tester.getRect(find.byType(PosterSignature));
-        final art = tester.getRect(find.byKey(const ValueKey('poster-artwork')));
+        final art =
+            tester.getRect(find.byKey(const ValueKey('poster-artwork')));
         expect(strip.bottom, closeTo(art.top, 0.01));
         expect(strip.width, closeTo(art.width, 0.01));
         dedicatedArtwork = entry.value;
