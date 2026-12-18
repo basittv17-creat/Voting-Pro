@@ -7294,7 +7294,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           Screenshot(key: _posterCaptureKey, controller: shot, child: AspectRatio(aspectRatio: canvasRatio, child: CustomPaint(
         foregroundPainter: switch (_posterDesign) {
           final String id => PosterSignature(id),
-          null => null,
+          null => const PosterSignature('classic'),
         },
         child: Container(
         padding: selectedReadyMadeTemplate == null ? const EdgeInsets.all(7) : EdgeInsets.zero,
