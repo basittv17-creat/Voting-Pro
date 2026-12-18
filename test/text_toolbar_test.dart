@@ -104,12 +104,18 @@ void main() {
     await tester.pumpAndSettle();
     final settings = find.byType(PremiumTextEditorPanel);
     expect(find.text('Glow intensity'), findsOneWidget);
+    // At this narrow viewport the full-height branding strip can make the
+    // scroll view move slightly to reveal the text panel. The panel must
+    // still sit below the poster without changing its size or horizontal slot.
+    final scrolledPoster = tester.getRect(poster);
     expect(
       tester.getTopLeft(settings).dy,
-      greaterThanOrEqualTo(posterBounds.bottom),
+      greaterThanOrEqualTo(scrolledPoster.bottom),
     );
     expect(find.descendant(of: poster, matching: settings), findsNothing);
-    expect(tester.getRect(poster), posterBounds);
+    expect(scrolledPoster.size, posterBounds.size);
+    expect(scrolledPoster.left, posterBounds.left);
+    expect(scrolledPoster.top, lessThanOrEqualTo(posterBounds.top));
     expect(tester.getRect(text), toolbarBounds);
 
     final background = find.descendant(
