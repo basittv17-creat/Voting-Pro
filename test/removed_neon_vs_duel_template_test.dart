@@ -175,25 +175,14 @@ void main() {
             findsOneWidget,
           );
         }
-        final signature = find.byWidgetPredicate((widget) =>
-            widget is CustomPaint &&
-            widget.foregroundPainter is PosterSignature);
-        final tile =
-            find.ancestor(of: item, matching: find.byType(InkWell)).first;
-        final preview = tester
-            .widget<CustomPaint>(
-              find.descendant(of: tile, matching: signature),
-            )
-            .foregroundPainter! as PosterSignature;
-        expect(preview.thumbnail, isTrue);
-        expect(PosterSignature.placements.containsKey(preview.id), entry.value);
         await tester.tap(item);
         await tester.pumpAndSettle();
         expect(list, findsNothing);
-        final artwork = tester.widget<CustomPaint>(signature).foregroundPainter!
-            as PosterSignature;
-        expect(artwork.id, preview.id, reason: entry.key);
-        expect(artwork.thumbnail, isFalse);
+        expect(find.byType(PosterSignature), findsOneWidget);
+        final strip = tester.getRect(find.byType(PosterSignature));
+        final art = tester.getRect(find.byKey(const ValueKey('poster-artwork')));
+        expect(strip.bottom, closeTo(art.top, 0.01));
+        expect(strip.width, closeTo(art.width, 0.01));
         dedicatedArtwork = entry.value;
         if (style != null) {
           final poster = tester.widget<TagraMuqabalaDartTemplate>(

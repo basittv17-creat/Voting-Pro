@@ -34,6 +34,14 @@ void main() {
     await tester.pumpAndSettle();
 
     final plain = await _capturePoster(tester);
+    final art = tester.getRect(find.byKey(const ValueKey('poster-artwork')));
+    final capture = tester.getRect(find.byType(Screenshot));
+    expect(capture.bottom, closeTo(art.bottom, 0.01));
+    expect(capture.height - art.height, closeTo(art.width / 8, 0.01));
+    final png = ByteData.sublistView(plain);
+    final width = png.getUint32(16);
+    final height = png.getUint32(20);
+    expect(height, closeTo(width * capture.height / capture.width, 3));
     expect(plain.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
 
     await tester.tap(find.text('Vote — ووٹ'));

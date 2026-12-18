@@ -2362,7 +2362,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       final size = _posterCaptureKey.currentContext?.size;
       if (size == null || !size.isFinite || size.isEmpty) return null;
       // Use the design's aspect ratio instead of the device's pixel density.
-      final pixelRatio = math.min(1080 / size.shortestSide,
+      final pixelRatio = math.min(1080 / math.min(size.width, size.width / canvasRatio),
           3840 / size.longestSide);
       return await shot.capture(pixelRatio: pixelRatio);
     } finally {
@@ -2999,15 +2999,6 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
 
 
-  String? get _posterDesign {
-    if (selectedReadyMadeTemplate != null) return selectedReadyMadeTemplate;
-    if (selectedStylishFrame == null) return null;
-    for (final option in _readyTemplateOptions) {
-      if (option.frame == selectedStylishFrame) return option.key;
-    }
-    return selectedStylishFrame;
-  }
-
   void readyMadeTemplatesTool() => _toggleEditorOptions(_EditorOptions.templates);
 
   void _selectReadyMadeTemplate(String templateKey) {
@@ -3274,10 +3265,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                             ]
                           : null,
                     ),
-                    child: CustomPaint(
-                      foregroundPainter: PosterSignature(template.key, thumbnail: true),
-                      child: _buildReadyTemplateThumbnail(context, template),
-                    ),
+                    child: _buildReadyTemplateThumbnail(context, template),
                   ),
                 ),
                 const SizedBox(height: 5),
@@ -7266,7 +7254,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       ]),
     ])),
     Expanded(child: LayoutBuilder(builder: (context, constraints) {
-      final posterHeight = ((constraints.maxWidth - 24) / canvasRatio) + 12;
+      final posterHeight = ((constraints.maxWidth - 24) / canvasRatio) + (constraints.maxWidth - 24) / PosterSignature.ratio + 12;
       final maxPanelHeight = (constraints.maxHeight * 0.65).clamp(0.0, 232.0);
       final minPanelHeight = (constraints.maxHeight * 0.40)
           .clamp(maxPanelHeight.clamp(0.0, 116.0), maxPanelHeight);
@@ -7291,11 +7279,12 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           }
         },
         child: Stack(children: [
-          Screenshot(key: _posterCaptureKey, controller: shot, child: AspectRatio(aspectRatio: canvasRatio, child: CustomPaint(
-        foregroundPainter: switch (_posterDesign) {
-          final String id => PosterSignature(id),
-          null => const PosterSignature('classic'),
-        },
+          Screenshot(key: _posterCaptureKey, controller: shot, child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const PosterSignature(),
+              AspectRatio(key: const ValueKey('poster-artwork'), aspectRatio: canvasRatio,
         child: Container(
         padding: selectedReadyMadeTemplate == null ? const EdgeInsets.all(7) : EdgeInsets.zero,
         decoration: selectedReadyMadeTemplate == null
@@ -8240,10 +8229,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           if (selectedReadyMadeTemplate != null)
             Positioned.fill(child: _buildReadyMadeTemplateArtwork()),
         ]),
-      )))),
+      )),
+      ])),
           if (_showPosterGuides)
-            Positioned.fill(
-              child: PosterGuides(story: canvasRatio == 9 / 16),
+            Positioned(left: 0, right: 0, bottom: 0,
+              child: AspectRatio(aspectRatio: canvasRatio,
+                child: PosterGuides(story: canvasRatio == 9 / 16)),
+            ),
             ),
         ]),
       ),
