@@ -275,6 +275,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   bool _isApplyingRestoredProjectState = false;
   bool _projectChangedDuringRestore = false;
   final Set<bool> _photoSidesChangedDuringRestore = <bool>{};
+  final _signature = SignatureCycle();
   late final Future<void> projectRestoreFuture;
 
   @visibleForTesting
@@ -1299,6 +1300,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     var shouldRewrite = false;
     try {
       final prefs = await SharedPreferences.getInstance();
+      _signature.restore(prefs);
       final primaryRaw = prefs.getString(_projectSaveKey);
       final backupRaw = prefs.getString(_projectBackupSaveKey);
       final backupData = _decodeProjectSnapshot(backupRaw);
@@ -2431,13 +2433,15 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       }
       if (kIsWeb) {
         downloadPoster(bytes, 'voting_pro_${DateTime.now().millisecondsSinceEpoch}.png');
+        await _signature.saved();
         return;
       }
       await Gal.putImageBytes(
         bytes,
         name: 'voting_pro_${DateTime.now().millisecondsSinceEpoch}',
       );
-      msg('پوسٹر گیلری میں محفوظ ہو گیا۔');
+      await _signature.saved();
+      if (mounted) msg('پوسٹر گیلری میں محفوظ ہو گیا۔');
     } on _PhotoEditInProgress {
       msg('Finish the photo edit before exporting.');
     } on GalException catch (error) {
@@ -7288,7 +7292,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const PosterSignature(),
+              PosterSignature(index: _signature.index),
               AspectRatio(key: const ValueKey('poster-artwork'), aspectRatio: canvasRatio,
         child: Container(
         padding: selectedReadyMadeTemplate == null ? const EdgeInsets.all(7) : EdgeInsets.zero,
