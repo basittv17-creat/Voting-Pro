@@ -8,6 +8,9 @@ class PhotoViewportGeometry {
 
   static Size fittedImageSize(Size source, Size viewport, {BoxFit fit = BoxFit.contain}) {
     if (source.isEmpty || viewport.isEmpty) return Size.zero;
+    if (fit == BoxFit.cover) {
+      return source * math.max(viewport.width / source.width, viewport.height / source.height);
+    }
     return applyBoxFit(fit, source, viewport).destination;
   }
 
@@ -58,6 +61,8 @@ class TemplatePhotoViewport extends StatefulWidget {
     super.key,
     required this.file,
     this.background,
+    this.fullBleed = true,
+    this.coverInsetArea = false,
     this.scale = 1,
     this.offset = Offset.zero,
     this.minScale = 0.5,
@@ -79,6 +84,8 @@ class TemplatePhotoViewport extends StatefulWidget {
 
   final File? file;
   final Widget? background;
+  final bool fullBleed;
+  final bool coverInsetArea;
   final double scale;
   final Offset offset;
   final double minScale;
@@ -114,7 +121,8 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
   Offset _startOffset = Offset.zero;
   Offset _startFocalPoint = Offset.zero;
 
-  double get _min => widget.minScale.isFinite ? math.max(0.1, widget.minScale) : 1;
+  bool get _cover => (widget.fullBleed || widget.coverInsetArea) && widget.imageBuilder == null;
+  double get _min => _cover ? 1.0 : widget.minScale.isFinite ? math.max(0.1, widget.minScale) : 1;
   double get _max => widget.maxScale.isFinite ? math.max(_min, widget.maxScale) : 7;
   double _scale(double value) => value.isFinite ? value.clamp(_min, _max).toDouble() : 1;
 
@@ -203,7 +211,7 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
     final image = projectImage(
       file,
       key: widget.imageKey ?? ValueKey('template-photo-${file.path}'),
-      fit: BoxFit.contain,
+      fit: _cover ? BoxFit.cover : BoxFit.contain,
       width: double.infinity,
       height: double.infinity,
       filterQuality: widget.filterQuality,
@@ -219,15 +227,18 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
       final aperture = constraints.biggest;
       final apertureRect = Offset.zero & aperture;
       final insetRect = widget.photoInsets.deflateRect(apertureRect);
-      final photoRect = insetRect.isEmpty ? apertureRect : insetRect;
+      final photoRect = (_cover && widget.fullBleed) || insetRect.isEmpty ? apertureRect : insetRect;
       final viewport = photoRect.size;
       final scale = _scale(_localScale);
       final source = _sourceSize ?? viewport;
+      final fit = _cover ? BoxFit.cover : BoxFit.contain;
+      final rendered = PhotoViewportGeometry.fittedImageSize(source, viewport, fit: fit);
       final visibleOffset = widget.file == null
           ? Offset.zero
           : PhotoViewportGeometry.clampOffset(
               viewportSize: viewport,
               sourceSize: source,
+              fit: fit,
               scale: scale,
               offset: _localOffset,
             );
@@ -249,7 +260,18 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
                     child: Transform.scale(
                       scale: scale,
                       alignment: Alignment.center,
-                      child: _photo(viewport),
+                      // Lay out the entire scaled source before clipping so
+                      // dragging can reveal either edge even at minimum zoom.
+                      child: _cover
+                          ? OverflowBox(
+                              alignment: Alignment.center,
+                              minWidth: rendered.width,
+                              maxWidth: rendered.width,
+                              minHeight: rendered.height,
+                              maxHeight: rendered.height,
+                              child: _photo(viewport),
+                            )
+                          : _photo(viewport),
                     ),
                   ),
                 ),
@@ -298,6 +320,7 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
             final nextOffset = PhotoViewportGeometry.clampOffset(
               viewportSize: viewport,
               sourceSize: source,
+              fit: fit,
               scale: nextScale,
               offset: rawOffset,
             );

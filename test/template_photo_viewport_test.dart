@@ -7,6 +7,19 @@ import 'package:voting_pro/widgets/template_photo_viewport.dart';
 
 void main() {
   group('PhotoViewportGeometry', () {
+    test('cover pans to both edges without exposing empty space', () {
+      for (final sign in [-1.0, 1.0]) {
+        final offset = PhotoViewportGeometry.clampOffset(
+          viewportSize: const Size(200, 120),
+          sourceSize: const Size(80, 160),
+          scale: 1,
+          offset: Offset(500 * sign, 500 * sign),
+          fit: BoxFit.cover,
+        );
+        expect(offset, Offset(0, 140 * sign));
+      }
+    });
+
     test('zooming back out clears stale pan offsets', () {
       final offset = PhotoViewportGeometry.clampOffset(
         viewportSize: const Size(200, 200),
@@ -110,7 +123,7 @@ void main() {
     });
   });
 
-  testWidgets('photo viewport uses contain fit and renders without errors',
+  testWidgets('photo viewport covers the full frame without distortion',
       (tester) async {
     final directory = Directory.systemTemp.createTempSync('photo-viewport-');
     addTearDown(() => directory.deleteSync(recursive: true));
@@ -139,7 +152,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(tester.widget<Image>(find.byType(Image).first).fit, BoxFit.contain);
+    expect(tester.widget<Image>(find.byType(Image).first).fit, BoxFit.cover);
     expect(tester.getSize(find.byType(TemplatePhotoViewport)),
         const Size(200, 120));
     expect(tester.takeException(), isNull);
@@ -167,6 +180,7 @@ void main() {
               height: 220,
               child: TemplatePhotoViewport(
                 file: file,
+                fullBleed: false,
                 photoInsets: const EdgeInsets.fromLTRB(20, 30, 40, 50),
                 offset: const Offset(100, -100),
                 interactive: false,
