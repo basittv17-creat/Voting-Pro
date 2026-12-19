@@ -8,7 +8,7 @@ void main() {
     'Metallic_VS_Battle_Template': 3511925408,
     'Neon_Purple_VS_Template': 3048681281,
     'Royal_A_vs_B_Battle_Template': 4077390255,
-    'Royal_Battle_NameStrip_CleanOverlay': 1509910255,
+    'Royal_Battle_NameStrip_CleanOverlay': 2928123792,
     'Tagra_Muqabla_A_NamePlate': 599230320,
     'Tagra_Muqabla_B_NamePlate': 1054440264,
     'Tagra_Muqabla_Template': 97682517,

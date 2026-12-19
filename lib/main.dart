@@ -2870,26 +2870,36 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   }
 
 
-  Widget _royalTemplateName(String value, {required double availableWidth}) {
-    return Center(
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          value,
-          maxLines: 1,
-          softWrap: false,
-          textDirection: _textInputDirection(value),
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontFamily: _hasArabicScript(value) ? 'NotoNastaliqUrdu' : 'RobotoLocal',
-            fontSize: availableWidth * 0.25,
-            height: 1.0,
-            fontWeight: FontWeight.w900,
-            color: const Color(0xFFFFD51B),
-            shadows: const [
-              Shadow(color: Color(0xFF17100A), blurRadius: 2, offset: Offset(2, 3)),
-              Shadow(color: Color(0xFFFF9800), blurRadius: 7),
-            ],
+  Widget _royalTemplateName(String value) {
+    final urdu = _hasArabicScript(value);
+    // Fit in the inner gold rails. Nastaliq has a tall ascent, so centre
+    // the visible strokes rather than the full font line box.
+    return ClipRect(
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: FractionalTranslation(
+            translation: Offset(0, urdu ? -0.17 : 0),
+            child: Text(
+              value.trim(),
+              maxLines: 1,
+              softWrap: false,
+              textDirection: _textInputDirection(value),
+              textAlign: TextAlign.center,
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                fontFamily: urdu ? 'NotoNastaliqUrdu' : 'RobotoLocal',
+                fontSize: 100,
+                height: urdu ? 1.75 : 1.28,
+                leadingDistribution: TextLeadingDistribution.even,
+                fontWeight: FontWeight.w900,
+                color: const Color(0xFFFFD51B),
+                shadows: const [
+                  Shadow(color: Color(0xFF17100A), blurRadius: 3, offset: Offset(2, 3)),
+                  Shadow(color: Color(0xFFFF9800), blurRadius: 7),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -2974,25 +2984,25 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               ),
               if (!preview)
                 Positioned(
-                  left: w * 0.075, top: h * 0.805,
-                  width: w * 0.345, height: h * 0.105,
+                  left: w * 130 / 1448, top: h * 894 / 1086,
+                  width: w * 420 / 1448, height: h * 112 / 1086,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => editSideLabelText(true),
                     child: _templateANameEdited
-                        ? _royalTemplateName(aSideLabelText, availableWidth: w * 0.345)
+                        ? _royalTemplateName(aSideLabelText)
                         : const SizedBox.expand(),
                   ),
                 ),
               if (!preview)
                 Positioned(
-                  left: w * 0.600, top: h * 0.805,
-                  width: w * 0.345, height: h * 0.105,
+                  left: w * 896 / 1448, top: h * 894 / 1086,
+                  width: w * 420 / 1448, height: h * 112 / 1086,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => editSideLabelText(false),
                     child: _templateBNameEdited
-                        ? _royalTemplateName(bSideLabelText, availableWidth: w * 0.345)
+                        ? _royalTemplateName(bSideLabelText)
                         : const SizedBox.expand(),
                   ),
                 ),
