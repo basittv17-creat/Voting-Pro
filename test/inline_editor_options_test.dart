@@ -71,8 +71,8 @@ void main() {
     expect(tester.getRect(_toolbar), toolbarBounds);
   });
 
-  testWidgets(
-      'Template grid lists all twenty choices and selects Royal Battle', (
+  testWidgets('Template grid lists all twenty choices and selects Royal Battle',
+      (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
