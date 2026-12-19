@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'widgets/template_artwork.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:convert';
@@ -2799,8 +2800,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 child: photoLayer(false),
               ),
               IgnorePointer(
-                child: Image.asset(
-                  'assets/templates/Tagra_Muqabla_Template.png',
+                child: TemplateArtwork(
+                  'assets/templates/Tagra_Muqabla_Template.lines',
                   fit: BoxFit.fill,
                   gaplessPlayback: true,
                   filterQuality: FilterQuality.high,
@@ -2810,7 +2811,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               if (!preview && _templateANameEdited)
                 Positioned.fill(
                   child: IgnorePointer(
-                    child: Image.asset(
+                    child: TemplateArtwork(
                       'assets/templates/Tagra_Muqabla_A_NamePlate.png',
                       fit: BoxFit.fill,
                       gaplessPlayback: true,
@@ -2820,7 +2821,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               if (!preview && _templateBNameEdited)
                 Positioned.fill(
                   child: IgnorePointer(
-                    child: Image.asset(
+                    child: TemplateArtwork(
                       'assets/templates/Tagra_Muqabla_B_NamePlate.png',
                       fit: BoxFit.fill,
                       gaplessPlayback: true,
@@ -2954,16 +2955,16 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 child: photoLayer(false),
               ),
               IgnorePointer(
-                child: Image.asset(
-                  'assets/templates/Royal_A_vs_B_Battle_Template.png',
+                child: TemplateArtwork(
+                  'assets/templates/Royal_A_vs_B_Battle_Template.lines',
                   fit: BoxFit.fill, gaplessPlayback: true,
                   filterQuality: FilterQuality.high,
                 ),
               ),
               // Removes only the printed instruction text inside the two original name strips.
               IgnorePointer(
-                child: Image.asset(
-                  'assets/templates/Royal_Battle_NameStrip_CleanOverlay.png',
+                child: TemplateArtwork(
+                  'assets/templates/Royal_Battle_NameStrip_CleanOverlay.lines',
                   fit: BoxFit.fill, gaplessPlayback: true,
                 ),
               ),
@@ -3145,21 +3146,21 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             ),
           ),
           if (isMetallic)
-            Image.asset('assets/templates/Metallic_VS_Battle_Template.png',
+            TemplateArtwork('assets/templates/Metallic_VS_Battle_Template.lines',
               fit: BoxFit.contain, cacheWidth: cacheWidth, filterQuality: FilterQuality.medium)
           else if (isNeonPurple)
-            Image.asset('assets/templates/Neon_Purple_VS_Template.png',
+            TemplateArtwork('assets/templates/Neon_Purple_VS_Template.lines',
               fit: BoxFit.contain, cacheWidth: cacheWidth, filterQuality: FilterQuality.medium)
           else if (isRoyal)
-            Image.asset(
-              'assets/templates/Royal_A_vs_B_Battle_Template.png',
+            TemplateArtwork(
+              'assets/templates/Royal_A_vs_B_Battle_Template.lines',
               fit: BoxFit.fill,
               cacheWidth: cacheWidth,
               filterQuality: FilterQuality.medium,
             )
           else if (isTagra)
-            Image.asset(
-              'assets/templates/Tagra_Muqabla_Template.png',
+            TemplateArtwork(
+              'assets/templates/Tagra_Muqabla_Template.lines',
               fit: BoxFit.fill,
               cacheWidth: cacheWidth,
               filterQuality: FilterQuality.medium,

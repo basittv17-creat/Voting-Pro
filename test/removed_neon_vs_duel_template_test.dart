@@ -75,18 +75,20 @@ void main() {
       File('lib/widgets/neon_vs_duel_template.dart').existsSync(),
       isFalse,
     );
-    expect(
-      File('assets/templates/Neon_Purple_VS_Template.png').existsSync(),
-      isTrue,
-    );
-    expect(
-      File('assets/templates/Metallic_VS_Battle_Template.png').existsSync(),
-      isTrue,
-    );
-    expect(
-      File('assets/templates/Tagra_Muqabla_Template.png').existsSync(),
-      isTrue,
-    );
+    for (final name in [
+      'Metallic_VS_Battle_Template',
+      'Neon_Purple_VS_Template',
+      'Royal_A_vs_B_Battle_Template',
+      'Royal_Battle_NameStrip_CleanOverlay',
+      'Tagra_Muqabla_A_NamePlate',
+      'Tagra_Muqabla_B_NamePlate',
+      'Tagra_Muqabla_Template',
+      'tagra_emerald_fire',
+      'tagra_royal_thunder',
+    ]) {
+      expect(File('assets/templates/$name.png').existsSync(), isFalse);
+      expect(File('assets/templates/$name.lines').existsSync(), isTrue);
+    }
   });
 
   testWidgets('A removed template restores the classic canvas and saved text', (

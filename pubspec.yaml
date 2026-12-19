@@ -10,6 +10,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   google_fonts: ^6.2.1
+  archive: ^4.7.1
   image: ^4.5.4
   flutter_litert: ^4.2.0
   image_picker: ^1.1.2

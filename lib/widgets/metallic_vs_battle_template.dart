@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'template_artwork.dart';
 import 'template_photo_viewport.dart';
 import 'package:flutter/material.dart';
 
@@ -176,8 +177,8 @@ class _MetallicVsBattleTemplateState extends State<MetallicVsBattleTemplate> {
             Positioned(left: 806, top: 112, width: 514, height: 612,
               child: _photo(false)),
             IgnorePointer(
-              child: Image.asset(
-                'assets/templates/Metallic_VS_Battle_Template.png',
+              child: TemplateArtwork(
+                'assets/templates/Metallic_VS_Battle_Template.lines',
                 fit: BoxFit.fill,
                 filterQuality: FilterQuality.high,
                 gaplessPlayback: true,

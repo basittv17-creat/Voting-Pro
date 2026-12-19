@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'template_artwork.dart';
 import 'template_photo_viewport.dart';
 
 import 'package:flutter/material.dart';
@@ -11,7 +12,7 @@ enum TagraArena {
   const TagraArena(this.id, this.urdu);
   final String id;
   final String urdu;
-  String get asset => 'assets/templates/$id.png';
+  String get asset => 'assets/templates/$id.lines';
 
   static TagraArena? fromId(String? id) {
     for (final arena in values) {
@@ -106,7 +107,7 @@ class TagraArenaPoster extends StatelessWidget {
               ),
             Positioned.fill(
               child: IgnorePointer(
-                child: Image.asset(
+                child: TemplateArtwork(
                   arena.asset,
                   fit: BoxFit.fill,
                   cacheWidth: artworkCacheWidth,
