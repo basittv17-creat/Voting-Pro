@@ -2527,6 +2527,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   Widget _templatePhotoBackground(
     bool sideA, {
+    required bool preview,
     required Widget fallback,
   }) {
     final preset = _photoBackgrounds[sideA];
@@ -2541,9 +2542,37 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 ),
               )
             : fallback;
+    // Keep the sharp, contain-fitted portrait inside the frame's safe area.
+    // Only the decorative backdrop extends under the crest and border.
+    final photo = sideA ? a : b;
+    final fill = !preview && preset == null &&
+        !_inlineOriginalPhotos.containsKey(sideA) &&
+        _cutoutImageBuilder(sideA) == null;
     return KeyedSubtree(
       key: ValueKey('template-photo-background-${sideA ? "A" : "B"}'),
-      child: artwork,
+      child: fill && photo != null
+          ? Stack(fit: StackFit.expand, children: [
+              artwork,
+              IgnorePointer(
+                child: ClipRect(
+                  child: ImageFiltered(
+                    imageFilter: ui.ImageFilter.blur(
+                      sigmaX: 8, sigmaY: 8, tileMode: ui.TileMode.clamp,
+                    ),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        image: DecorationImage(
+                          image: projectImageProvider(photo),
+                          fit: BoxFit.cover,
+                          onError: (_, __) {},
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ])
+          : artwork,
     );
   }
 
@@ -2572,6 +2601,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         offsets: _templatePhotoOffsets,
         photoBackgroundBuilder: (sideA) => _templatePhotoBackground(
           sideA,
+          preview: preview,
           fallback: CustomPaint(painter: KingRadiancePainter(sideA)),
         ),
         photoImageBuilder: preview ? null : _cutoutImageBuilder,
@@ -2597,6 +2627,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         offsets: _templatePhotoOffsets,
         photoBackgroundBuilder: (sideA) => _templatePhotoBackground(
           sideA,
+          preview: preview,
           fallback: const ColoredBox(color: Color(0xff172735)),
         ),
         onPick: pick,
@@ -2627,6 +2658,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         initialOffsetB: _templatePhotoOffsets[false] ?? Offset.zero,
         photoBackgroundBuilder: (sideA) => _templatePhotoBackground(
           sideA,
+          preview: preview,
           fallback: const ColoredBox(color: Color(0xff171c27)),
         ),
         photoImageBuilder: preview ? null : _cutoutImageBuilder,
@@ -2651,6 +2683,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         initialOffsetB: _templatePhotoOffsets[false] ?? Offset.zero,
         photoBackgroundBuilder: (sideA) => _templatePhotoBackground(
           sideA,
+          preview: preview,
           fallback: const ColoredBox(color: Colors.black),
         ),
         photoImageBuilder: preview ? null : _cutoutImageBuilder,
@@ -2675,6 +2708,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         initialOffsetB: _templatePhotoOffsets[false] ?? Offset.zero,
         photoBackgroundBuilder: (sideA) => _templatePhotoBackground(
           sideA,
+          preview: preview,
           fallback: const ColoredBox(color: Color(0xff080808)),
         ),
         photoImageBuilder: preview ? null : _cutoutImageBuilder,
@@ -2699,6 +2733,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         initialOffsetB: _templatePhotoOffsets[false] ?? Offset.zero,
         photoBackgroundBuilder: (sideA) => _templatePhotoBackground(
           sideA,
+          preview: preview,
           fallback: const ColoredBox(color: Color(0xff171923)),
         ),
         photoImageBuilder: preview ? null : _cutoutImageBuilder,
@@ -2722,6 +2757,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             imageBuilder: preview ? null : _cutoutImageBuilder(sideA),
             background: _templatePhotoBackground(
               sideA,
+              preview: preview,
               fallback: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -2905,6 +2941,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             imageBuilder: preview ? null : _cutoutImageBuilder(sideA),
             background: _templatePhotoBackground(
               sideA,
+              preview: preview,
               fallback: const ColoredBox(color: Color(0xFF050505)),
             ),
             scale: _templatePhotoScales[sideA] ?? 1.0,
