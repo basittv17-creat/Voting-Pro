@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'duel_painter.dart';
 import 'template_artwork.dart';
 import 'template_photo_viewport.dart';
 
@@ -7,9 +8,13 @@ import '../app_language.dart';
 
 enum TagraArena {
   thunder('tagra_royal_thunder', 'رائل تھنڈر'),
-  emerald('tagra_emerald_fire', 'ایمرلڈ فائر');
+  emerald('tagra_emerald_fire', 'ایمرلڈ فائر'),
+  palace('tagra_palace', 'شیش محل', DuelArt.palace),
+  turbo('tagra_turbo', 'ٹربو ریس', DuelArt.turbo),
+  lunar('tagra_lunar', 'چاند نگر', DuelArt.lunar);
 
-  const TagraArena(this.id, this.urdu);
+  const TagraArena(this.id, this.urdu, [this.art]);
+  final DuelArt? art;
   final String id;
   final String urdu;
   String get asset => 'assets/templates/$id.lines';
@@ -107,11 +112,13 @@ class TagraArenaPoster extends StatelessWidget {
               ),
             Positioned.fill(
               child: IgnorePointer(
-                child: TemplateArtwork(
-                  arena.asset,
-                  fit: BoxFit.fill,
-                  cacheWidth: artworkCacheWidth,
-                ),
+                child: arena.art == null
+                    ? TemplateArtwork(
+                        arena.asset,
+                        fit: BoxFit.fill,
+                        cacheWidth: artworkCacheWidth,
+                      )
+                    : CustomPaint(painter: DuelPainter(arena.art!)),
               ),
             ),
             for (final side in [true, false])

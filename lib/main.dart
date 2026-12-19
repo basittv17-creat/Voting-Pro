@@ -490,6 +490,36 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       bLabel: '',
       vs: '',
     ),
+    (
+      key: 'tagra_palace',
+      name: 'Tagra Muqabla — Sheesh Mahal',
+      base: Color(0xFF04494a),
+      accent: Color(0xFFffdb87),
+      frame: '',
+      aLabel: '',
+      bLabel: '',
+      vs: '',
+    ),
+    (
+      key: 'tagra_turbo',
+      name: 'Tagra Muqabla — Turbo Race',
+      base: Color(0xFF262933),
+      accent: Color(0xFFffdc00),
+      frame: '',
+      aLabel: '',
+      bLabel: '',
+      vs: '',
+    ),
+    (
+      key: 'tagra_lunar',
+      name: 'Tagra Muqabla — Chand Nagar',
+      base: Color(0xFF251553),
+      accent: Color(0xFF63ffdf),
+      frame: '',
+      aLabel: '',
+      bLabel: '',
+      vs: '',
+    ),
   ];
 
   final List<_TagraStickerOverlay> tagraStickerOverlays = [];

@@ -72,7 +72,7 @@ void main() {
   });
 
   testWidgets(
-      'Template grid exposes seventeen choices and selects Royal Battle', (
+      'Template grid lists all twenty choices and selects Royal Battle', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -86,7 +86,7 @@ void main() {
     final grid = tester.widget<GridView>(
       find.descendant(of: _panel, matching: find.byType(GridView)),
     );
-    expect(grid.childrenDelegate.estimatedChildCount, 17);
+    expect(grid.childrenDelegate.estimatedChildCount, 20);
     await tester.tap(find.text('Royal Battle'));
     await tester.pumpAndSettle();
     expect(_panel, findsNothing);
