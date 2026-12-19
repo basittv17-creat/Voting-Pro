@@ -16,6 +16,9 @@ void main() {
     await tester.pumpAndSettle();
     final text = tester.widget<SelectableText>(find.byType(SelectableText));
     expect(text.data, contains('Privacy Policy for Voting Pro'));
+    expect(text.data, contains('Background removal'));
+    expect(text.data, contains('Restart Project'));
+    expect(text.data, contains('IndexedDB'));
     expect(text.data, contains('Data Storage and Deletion'));
     expect(text.data, contains('awasikharal@gmail.com'));
     expect(text.data, isNot(contains('<p>')));
