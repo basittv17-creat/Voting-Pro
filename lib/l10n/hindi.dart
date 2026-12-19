@@ -230,6 +230,7 @@ const hindiStrings = <String, String>{
   "Add": "जोड़ें",
   "Restart": "फिर शुरू करें",
   "Loading...": "लोड हो रहा है...",
+  "Privacy Policy": "निजता नीति",
   "Share App": "ऐप शेयर करें",
   "Language": "भाषा",
   "Settings": "सेटिंग्स",

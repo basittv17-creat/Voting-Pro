@@ -1901,6 +1901,32 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _showPrivacyPolicy() async {
+    final html = await DefaultAssetBundle.of(context)
+        .loadString('docs/privacy-policy.html');
+    if (!mounted) return;
+    // The bundled page and the Play listing use the same policy source.
+    final paragraphs = RegExp(r'<(h1|h2|p)>(.*?)</\1>', dotAll: true)
+        .allMatches(html)
+        .map((match) => match.group(2)!.replaceAll(RegExp(r'<[^>]*>'), ''))
+        .join('\n\n');
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(AppLanguage.tr('Privacy Policy')),
+        content: SingleChildScrollView(
+          child: SelectableText(paragraphs, textDirection: TextDirection.ltr),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(AppLanguage.tr('Close')),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSettingsDrawer() {
     return Directionality(
       textDirection: AppLanguage.direction,
@@ -1955,6 +1981,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                     _shareVotingProApp();
                   },
                 ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.privacy_tip_outlined, color: mint),
+                title: Text(AppLanguage.tr('Privacy Policy')),
+                onTap: _showPrivacyPolicy,
               ),
             ],
           ),

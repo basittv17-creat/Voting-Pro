@@ -306,6 +306,7 @@ class AppLanguage {
     "Add": "شامل کریں",
     "Restart": "نیا شروع کریں",
     "Loading...": "لوڈ ہو رہا ہے...",
+    "Privacy Policy": "رازداری کی پالیسی",
     "Share App": "ایپ شیئر کریں",
     "Language": "زبان",
     "Settings": "ترتیبات",
