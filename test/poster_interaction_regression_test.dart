@@ -11,7 +11,7 @@ import 'package:voting_pro/widgets/tagra_arena.dart';
 import 'package:voting_pro/widgets/tagra_sticker_artwork.dart';
 
 void main() {
-  testWidgets('Ready-made portrait slots fit the complete source image', (
+  testWidgets('Ready-made portrait slots cover the entire photo frame', (
     tester,
   ) async {
     final source = File('test/goldens/premium_vs_artwork.png');
@@ -45,7 +45,7 @@ void main() {
           .widgetList<Image>(find.byType(Image))
           .where((image) => image.image is FileImage);
       expect(photos, hasLength(2));
-      expect(photos.every((image) => image.fit == BoxFit.contain), isTrue);
+      expect(photos.every((image) => image.fit == BoxFit.cover), isTrue);
     }
   });
 

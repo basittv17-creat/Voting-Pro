@@ -57,9 +57,9 @@ class _StrokeProvider extends ImageProvider<String> {
 
   @override
   ImageStreamCompleter loadImage(String key, ImageDecoderCallback decode) =>
-      MultiFrameImageStreamCompleter(codec: _render(), scale: 1);
+      OneFrameImageStreamCompleter(_render());
 
-  Future<ui.Codec> _render() async {
+  Future<ImageInfo> _render() async {
     final data = await rootBundle.load(path);
     final art = await compute(paintTemplateLines, Uint8List.sublistView(data));
     final buffer = await ui.ImmutableBuffer.fromUint8List(art.pixels);
@@ -67,7 +67,13 @@ class _StrokeProvider extends ImageProvider<String> {
       final descriptor = ui.ImageDescriptor.raw(buffer, width: art.width,
           height: art.height, pixelFormat: ui.PixelFormat.rgba8888);
       try {
-        return await descriptor.instantiateCodec(targetWidth: width);
+        final codec = await descriptor.instantiateCodec(targetWidth: width);
+        try {
+          final frame = await codec.getNextFrame();
+          return ImageInfo(image: frame.image);
+        } finally {
+          codec.dispose();
+        }
       } finally {
         descriptor.dispose();
       }
