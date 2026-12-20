@@ -8,20 +8,25 @@ class DuelPainter extends CustomPainter {
   const DuelPainter(this.art);
   final DuelArt art;
 
+  // Match the 440 x 420 photo viewport, including its full outer bounds.
   Path window(double x) {
     if (art == DuelArt.lunar) {
-      return Path()..addOval(Rect.fromCircle(center: Offset(x, 468), radius: 209));
+      return Path()..addOval(Rect.fromCenter(
+        center: Offset(x, 468),
+        width: 440,
+        height: 420,
+      ));
     }
     if (art == DuelArt.turbo) {
       return Path()
-        ..moveTo(x-218, 319)..lineTo(x-157,260)..lineTo(x+218,260)
-        ..lineTo(x+218,614)..lineTo(x+157,676)..lineTo(x-218,676)..close();
+        ..moveTo(x-220, 317)..lineTo(x-159,258)..lineTo(x+220,258)
+        ..lineTo(x+220,616)..lineTo(x+159,678)..lineTo(x-220,678)..close();
     }
     return Path()
-      ..moveTo(x-218,676)..lineTo(x-218,404)
-      ..cubicTo(x-218,325,x-76,318,x,259)
-      ..cubicTo(x+76,318,x+218,325,x+218,404)
-      ..lineTo(x+218,676)..close();
+      ..moveTo(x-220,678)..lineTo(x-220,404)
+      ..cubicTo(x-220,325,x-76,318,x,258)
+      ..cubicTo(x+76,318,x+220,325,x+220,404)
+      ..lineTo(x+220,678)..close();
   }
 
   @override
@@ -154,22 +159,34 @@ class DuelPainter extends CustomPainter {
       final x=i==0?300.0:900.0;
       final a=accents[i];
       final shape=window(x);
-      c.drawPath(shape,pen(colors[1],28));
-      c.drawPath(shape,metal(shape.getBounds(),a)
-        ..style=PaintingStyle.stroke..strokeJoin=StrokeJoin.round..strokeWidth=15);
-      c.drawPath(shape,pen(colors[1],3));
+      // Clip the double rim to the background so it cannot cover the photo.
+      final trim = metal(shape.getBounds(), a)
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round;
+      c.save();
+      c.clipPath(mask);
+      c.drawPath(shape, pen(colors[1], 36));
+      c.drawPath(shape, trim..strokeWidth = 28);
+      c.drawPath(shape, pen(colors[1], 18));
+      c.drawPath(shape, trim..strokeWidth = 12);
+      c.drawPath(shape, pen(colors[1], 4));
+      c.restore();
       if(palace){
         for(final sign in [-1,1]){
           for(int j=0;j<8;j++){
-            star(Offset(x+sign*240,411+j*34.0),8,a,4);
+            star(Offset(x+sign*247,411+j*34.0),8,a,4);
           }
         }
       }else if(!turbo){
-        final orbit=Rect.fromCircle(center:Offset(x,468),radius:232);
+        final orbit = Rect.fromCenter(
+          center: Offset(x, 468),
+          width: 494,
+          height: 470,
+        );
         c.drawArc(orbit,-2.75,2.16,false,pen(a,3));
         c.drawArc(orbit,.39,2.16,false,pen(a,3));
-        star(Offset(x+232,468),17,a,4);
-        star(Offset(x-232,468),17,a,4);
+        star(Offset(x+247,468),17,a,4);
+        star(Offset(x-247,468),17,a,4);
       }
       final bar=Rect.fromCenter(center:Offset(x,768),width:480,height:120);
       final plate=Path();
