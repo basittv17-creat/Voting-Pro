@@ -166,31 +166,124 @@ class OfflineBgRemover {
   static double _foregroundConfidence(double value) =>
       ((value - 0.12) / 0.76).clamp(0.0, 1.0).toDouble();
 
-  /// Smooth only uncertain model edges. Neighbours across a strong RGB
-  /// boundary have little influence on the hair or clothing pixel being refined.
+  /// Refine only the automatic mask. Sample across roughly one model
+  /// pixel at editor resolution, favouring confident, similar-colour pixels.
   static void refineSoftEdges(Uint8List mask, img.Image source) {
     final width = source.width;
     final height = source.height;
-    if (mask.length != width * height)
+    if (mask.length != width * height) {
       throw const FormatException('Mask size mismatch');
+    }
+    if (mask.isEmpty) return;
     final original = Uint8List.fromList(mask);
-    for (var y = 1; y < height - 1; y++) {
-      for (var x = 1; x < width - 1; x++) {
+    final rx = (width / 256).round().clamp(2, 8);
+    final ry = (height / 256).round().clamp(2, 8);
+    const directions = [
+      (-1, 0), (1, 0), (0, -1), (0, 1),
+      (-1, -1), (1, -1), (-1, 1), (1, 1),
+    ];
+    final center = source.getPixel(0, 0);
+    final neighbor = source.getPixel(0, 0);
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
         final i = y * width + x;
         final value = original[i];
-        if (value < 8 || value > 247) continue;
-        final center = source.getPixel(x, y);
-        double sum = value * 4.0, weights = 4;
-        for (final (dx, dy) in const [(-1, 0), (1, 0), (0, -1), (0, 1)]) {
-          final neighbor = source.getPixel(x + dx, y + dy);
-          final distance = (center.r - neighbor.r).abs() +
-              (center.g - neighbor.g).abs() +
-              (center.b - neighbor.b).abs();
-          final weight = 1 / (1 + distance / 24);
-          sum += original[i + dy * width + dx] * weight;
-          weights += weight;
+        if (value == 0 || value == 255) continue;
+        source.getPixel(x, y, center);
+        final r = center.rNormalized.toDouble();
+        final g = center.gNormalized.toDouble();
+        final b = center.bNormalized.toDouble();
+        double sum = value * 3.0, weights = 3;
+        for (var ring = 0; ring < 2; ring++) {
+          for (final (dx, dy) in directions) {
+            final nx = x + dx * (ring == 0 ? 1 : rx);
+            final ny = y + dy * (ring == 0 ? 1 : ry);
+            if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+            final alpha = original[ny * width + nx];
+            source.getPixel(nx, ny, neighbor);
+            final dr = r - neighbor.rNormalized;
+            final dg = g - neighbor.gNormalized;
+            final db = b - neighbor.bNormalized;
+            final distance = dr * dr + dg * dg + db * db;
+            final certainty = (alpha - 127.5).abs() / 127.5;
+            final weight = (0.25 + certainty * certainty) /
+                ((1 + 65 * distance) * (ring == 0 ? 1 : 1.5));
+            sum += alpha * weight;
+            weights += weight;
+          }
         }
-        mask[i] = (sum / weights).round();
+        // Keep a soft transition for fine detail, but clear faint haze.
+        final t = ((sum / weights - 10) / 235).clamp(0.0, 1.0);
+        mask[i] = (255 * t * t * (3 - 2 * t)).round();
+      }
+    }
+    _clearSpecks(mask, width, height, original);
+  }
+
+  // Eight-way connectivity preserves diagonal hair and thin straps. Only
+  // discard tiny detached patches when a substantial subject is present.
+  static void _clearSpecks(
+    Uint8List mask,
+    int width,
+    int height,
+    Uint8List visited,
+  ) {
+    final limit = mask.length ~/ 10000;
+    if (limit == 0) return;
+    var solid = 0;
+    for (final value in mask) {
+      if (value >= 192 && ++solid > limit * 10) break;
+    }
+    if (solid <= limit * 10) return;
+    visited.fillRange(0, mask.length, 0);
+    // Stop as soon as a patch is too large. Previously retained neighbours
+    // also protect the remaining pixels of the same connected subject.
+    final queue = Int32List(limit + 1);
+    final span = math.sqrt(limit) * 2;
+    for (var start = 0; start < mask.length; start++) {
+      if (mask[start] == 0 || visited[start] != 0) continue;
+      if (start >= width && visited[start - width] == 2) {
+        visited[start] = 2;
+        continue;
+      }
+      queue[0] = start;
+      visited[start] = 1;
+      var count = 1;
+      var compact = true;
+      final sx = start % width;
+      final sy = start ~/ width;
+      search:
+      for (var head = 0; head < count; head++) {
+        final index = queue[head];
+        final x = index % width;
+        final y = index ~/ width;
+        if ((x - sx).abs() > span || y - sy > span) {
+          compact = false;
+          break;
+        }
+        final right = math.min(width - 1, x + 1);
+        final bottom = math.min(height - 1, y + 1);
+        for (var row = math.max(0, y - 1); row <= bottom; row++) {
+          for (var col = math.max(0, x - 1); col <= right; col++) {
+            final next = row * width + col;
+            if (visited[next] == 2) {
+              compact = false;
+              break search;
+            }
+            if (mask[next] == 0 || visited[next] != 0) continue;
+            visited[next] = 1;
+            queue[count++] = next;
+            if (count > limit) break search;
+          }
+        }
+      }
+      final remove = compact && count <= limit;
+      for (var j = 0; j < count; j++) {
+        if (remove) {
+          mask[queue[j]] = 0;
+        } else {
+          visited[queue[j]] = 2;
+        }
       }
     }
   }

@@ -5,6 +5,57 @@ import 'package:image/image.dart' as img;
 import 'package:voting_pro/services/offline_bg_remover.dart';
 
 void main() {
+  test('Mask follows the colour edge without altering source RGB', () {
+    final photo = img.Image(width: 16, height: 12);
+    final mask = Uint8List(16 * 12);
+    for (var y = 0; y < 12; y++) {
+      for (var x = 0; x < 16; x++) {
+        final c = x < 8 ? 20 : 230;
+        photo.setPixelRgb(x, y, c, c, c);
+        mask[y * 16 + x] = x < 7 ? 0 : (x > 8 ? 255 : 128);
+      }
+    }
+    final before = Uint8List.fromList(photo.getBytes());
+    OfflineBgRemover.refineSoftEdges(mask, photo);
+    for (var y = 0; y < 12; y++) {
+      expect(mask[y * 16 + 7], lessThan(55));
+      expect(mask[y * 16 + 8], greaterThan(200));
+    }
+    expect(photo.getBytes(), orderedEquals(before));
+  });
+
+  test('Detached specks clear but diagonal details and people stay', () {
+    final photo = img.Image(width: 200, height: 200);
+    final mask = Uint8List(40000);
+    for (var y = 20; y < 90; y++) {
+      mask.fillRange(y * 200 + 20, y * 200 + 90, 255);
+      mask.fillRange(y * 200 + 120, y * 200 + 160, 255);
+    }
+    mask[0] = 255;
+    mask[1] = 255;
+    mask[90 * 200 + 90] = 255;
+    mask[91 * 200 + 91] = 255;
+    OfflineBgRemover.refineSoftEdges(mask, photo);
+    expect(mask[0], 0);
+    expect(mask[1], 0);
+    expect(mask[91 * 200 + 91], 255);
+    expect(mask[50 * 200 + 140], 255);
+  });
+
+  test('Auto refinement clears haze and keeps intermediate opacity', () {
+    final photo = img.Image(width: 12, height: 1);
+    final mask = Uint8List(12)
+      ..fillRange(0, 6, 9)
+      ..fillRange(6, 12, 128);
+    OfflineBgRemover.refineSoftEdges(mask, photo);
+    expect(mask.first, 0);
+    expect(mask.last, inInclusiveRange(126, 130));
+    expect(
+      () => OfflineBgRemover.refineSoftEdges(Uint8List(1), photo),
+      throwsFormatException,
+    );
+  });
+
   test('MediaPipe RGB normalization uses float range [0, 1]', () {
     expect(OfflineBgRemover.normalizeMediaPipeChannel(0), 0);
     expect(OfflineBgRemover.normalizeMediaPipeChannel(255), 1);
