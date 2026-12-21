@@ -172,6 +172,9 @@ jobs:
           VERSION="$(sed -n 's/^version: //p' pubspec.yaml)"
           grep -F "package: name='com.awasigogera.votingpro' versionCode='${VERSION##*+}' versionName='${VERSION%%+*}'" "$RUNNER_TEMP/apk-badging.txt"
           grep -Fx "targetSdkVersion:'36'" "$RUNNER_TEMP/apk-badging.txt"
+          "$AAPT" dump permissions "$APK" > "$RUNNER_TEMP/apk-permissions.txt"
+          grep -F "android.permission.INTERNET" "$RUNNER_TEMP/apk-permissions.txt"
+          grep -F "android.permission.ACCESS_NETWORK_STATE" "$RUNNER_TEMP/apk-permissions.txt"
           echo "SIGNED_APK_AND_AAB_VERIFIED"
 
       - name: Verify Android 16 KB APK alignment for Google Play

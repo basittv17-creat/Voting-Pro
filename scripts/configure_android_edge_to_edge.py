@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
-"""Configure generated Flutter Android hosts for consistent edge-to-edge."""
+"""Configure every generated Flutter Android host for edge-to-edge and Play updates."""
 from pathlib import Path
+import re
 
 gradle = Path("android/app/build.gradle.kts")
 activity = Path("android/app/src/main/kotlin/com/awasigogera/votingpro/MainActivity.kt")
-source = gradle.read_text()
-dependency = 'implementation("androidx.core:core:1.17.0")'
-if dependency not in source:
-    # Flutter generates a Kotlin Gradle file. Append to an existing dependency
-    # block or create one when the default template has none.
+manifest = Path("android/app/src/main/AndroidManifest.xml")
+templates = Path(__file__).resolve().parent / "android_update"
+
+source = gradle.read_text(encoding="utf-8")
+for dependency in (
+    'implementation("androidx.core:core:1.17.0")',
+    'implementation("com.google.android.play:app-update:2.1.0")',
+):
+    if dependency in source:
+        continue
     anchor = "dependencies {"
     if source.count(anchor) == 1:
         source = source.replace(anchor, anchor + "\n    " + dependency, 1)
@@ -16,23 +22,26 @@ if dependency not in source:
         source += "\n\ndependencies {\n    " + dependency + "\n}\n"
     else:
         raise SystemExit("Unexpected generated Gradle dependencies blocks")
-    gradle.write_text(source)
+gradle.write_text(source, encoding="utf-8")
 
-native = activity.read_text()
-if "WindowCompat.enableEdgeToEdge(window)" not in native:
-    if "class MainActivity: FlutterActivity()" not in native and "class MainActivity : FlutterActivity()" not in native:
-        raise SystemExit("Unexpected generated MainActivity; review edge-to-edge configuration")
-    activity.write_text("""package com.awasigogera.votingpro
+native = activity.read_text(encoding="utf-8")
+if ("WindowCompat.enableEdgeToEdge(window)" not in native
+        and "class MainActivity: FlutterActivity()" not in native
+        and "class MainActivity : FlutterActivity()" not in native):
+    raise SystemExit("Unexpected generated MainActivity; review Android configuration")
+for name in ("MainActivity.kt", "VotingProUpdateBridge.kt"):
+    (activity.parent / name).write_text(
+        (templates / name).read_text(encoding="utf-8"), encoding="utf-8"
+    )
 
-import android.os.Bundle
-import androidx.core.view.WindowCompat
-import io.flutter.embedding.android.FlutterActivity
+xml = manifest.read_text(encoding="utf-8")
+for permission in ("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"):
+    if re.search(r'android:name\s*=\s*["\']' + re.escape(permission) + r'["\']', xml):
+        continue
+    root = re.search(r"<manifest\b[^>]*>", xml)
+    if root is None:
+        raise SystemExit("Unexpected AndroidManifest.xml format")
+    xml = xml[:root.end()] + f'\n    <uses-permission android:name="{permission}" />' + xml[root.end():]
+manifest.write_text(xml, encoding="utf-8")
 
-class MainActivity : FlutterActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        WindowCompat.enableEdgeToEdge(window)
-        super.onCreate(savedInstanceState)
-    }
-}
-""")
-print("Android edge-to-edge host configured")
+print("Android edge-to-edge, network permissions and Play update host configured")

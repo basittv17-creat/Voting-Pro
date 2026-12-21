@@ -21,6 +21,11 @@ void main() {
     expect(text.data, contains('IndexedDB'));
     expect(text.data, contains('Data Storage and Deletion'));
     expect(text.data, contains('awasikharal@gmail.com'));
+    expect(text.data,
+        contains('Internet access and optional Android app updates'));
+    expect(text.data, contains('Google Play In-App Updates'));
+    expect(text.data, contains('device metadata'));
+    expect(text.data, contains('updates are optional'));
     expect(text.data, isNot(contains('<p>')));
     expect(tester.takeException(), isNull);
   });

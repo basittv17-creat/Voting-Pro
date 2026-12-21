@@ -18,6 +18,7 @@ ZIP extract کرکے اس کے اندر کی تمام فائلیں اپ لوڈ �
 Flutter SDK environment میں:
 ```bash
 flutter create . --no-pub --platforms=android,web --project-name votingpro --org com.awasigogera
+python3 scripts/configure_android_edge_to_edge.py
 bash scripts/fetch_bg_remover_model.sh
 flutter pub get
 dart run flutter_launcher_icons

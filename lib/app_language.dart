@@ -16,6 +16,22 @@ class AppLanguage {
       isUrdu ? TextDirection.rtl : TextDirection.ltr;
 
   static const Map<String, String> _urdu = {
+    "Update App": "ایپ اپڈیٹ کریں",
+    "New update available": "نئی اپڈیٹ دستیاب ہے",
+    "Update ready to install": "اپڈیٹ انسٹال کرنے کے لیے تیار ہے",
+    "Downloading update…": "اپڈیٹ ڈاؤن لوڈ ہو رہی ہے…",
+    "Installing update…": "اپڈیٹ انسٹال ہو رہی ہے…",
+    "Update not completed": "اپڈیٹ مکمل نہیں ہوئی",
+    "Install & restart": "انسٹال اور دوبارہ شروع کریں",
+    "Update": "اپڈیٹ",
+    "Google Play": "گوگل پلے",
+    "Minimize update": "اپڈیٹ نوٹیفکیشن چھوٹا کریں",
+    "Voting Pro is up to date.": "Voting Pro کا تازہ ترین ورژن موجود ہے۔",
+    "Could not check for updates. Try again later or open Google Play.": "اپڈیٹ چیک نہیں ہو سکی۔ بعد میں کوشش کریں یا گوگل پلے کھولیں۔",
+    "Could not open Google Play.": "گوگل پلے نہیں کھل سکا۔",
+    "Finish the current edit before updating.": "اپڈیٹ سے پہلے موجودہ ترمیم مکمل کریں۔",
+    "Save your project before updating.": "اپڈیٹ سے پہلے اپنا پروجیکٹ محفوظ کریں۔",
+    "Could not install the update. Please try again.": "اپڈیٹ انسٹال نہیں ہو سکی۔ دوبارہ کوشش کریں۔",
     'Changes could not be saved on this device.': 'تازہ تبدیلیاں اس ڈیوائس پر محفوظ نہیں ہو سکیں۔',
     'Could not save the poster.': 'پوسٹر محفوظ نہیں ہو سکا۔',
     'Retry': 'دوبارہ کوشش کریں',

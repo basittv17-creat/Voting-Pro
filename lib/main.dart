@@ -51,6 +51,8 @@ import 'widgets/vs_styles_panel.dart';
 import 'services/poster_share_cache.dart';
 import 'services/mask_history.dart';
 import 'app_language.dart';
+import 'services/play_update.dart';
+import 'widgets/play_update_banner.dart';
 
 void _ignoreTemplatePhotoPick(bool sideA) {}
 
@@ -256,7 +258,11 @@ enum _EditorOptions {
 }
 
 class Editor extends StatefulWidget {
-  const Editor({super.key});
+  const Editor({super.key, this.updateClient});
+
+  // The optional client also lets tests exercise update flows without Play.
+  final PlayUpdateClient? updateClient;
+
   @override
   State<Editor> createState() => _EditorState();
 }
@@ -265,6 +271,20 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   static const String _projectSaveKey = 'voting_pro_project_v1';
   static const String _projectBackupSaveKey = 'voting_pro_project_backup_v1';
   final GlobalKey<ScaffoldState> _editorScaffoldKey = GlobalKey<ScaffoldState>();
+  PlayUpdateController? _playUpdate;
+  bool _updateCommandRunning = false;
+  bool _installingUpdate = false;
+  Timer? _updateStatusTimer;
+
+  void _startUpdateStatusMonitor() {
+    _updateStatusTimer?.cancel();
+    _updateStatusTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      final updates = _playUpdate;
+      if (mounted && updates != null && updates.info.inProgress) {
+        unawaited(updates.check());
+      }
+    });
+  }
   Timer? _autoSaveTimer;
   // Serialize disk writes so overlapping autosaves/lifecycle saves cannot race.
   Future<void> _saveQueue = Future<void>.value();
@@ -644,6 +664,15 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     projectRestoreFuture = _restoreProject();
+    final updateClient = widget.updateClient ??
+        (!kIsWeb && Platform.isAndroid ? AndroidPlayUpdateClient() : null);
+    if (updateClient != null) {
+      _playUpdate = PlayUpdateController(updateClient);
+      _startUpdateStatusMonitor();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_playUpdate!.check());
+      });
+    }
     if (_usesAndroidGallery) {
       _androidGalleryOpen = true;
       unawaited(projectRestoreFuture.then((_) => recoverGalleryPhoto()));
@@ -717,6 +746,12 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _playUpdate != null) {
+      _startUpdateStatusMonitor();
+      unawaited(_playUpdate!.check());
+    } else if (state != AppLifecycleState.resumed) {
+      _updateStatusTimer?.cancel();
+    }
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
@@ -728,6 +763,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   @override
   void dispose() {
     _autoSaveTimer?.cancel();
+    _updateStatusTimer?.cancel();
+    _playUpdate?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -1901,6 +1938,144 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     }
   }
 
+  // Update notifications do not modify poster state or trigger autosave.
+  Future<void> _openPlayUpdateStore() async {
+    final updates = _playUpdate;
+    if (updates == null || !mounted) return;
+    if (busy || _cutoutEditing || _isRestoringProject || _isRestartingProject ||
+        _androidGalleryOpen || isExportingPoster ||
+        _inFlightProjectOperations.isNotEmpty) {
+      msg('Finish the current edit before updating.');
+      return;
+    }
+    if (!_projectReadyForSave) {
+      msg('Autosave is off. Export your poster before leaving.');
+      return;
+    }
+    super.setState(() => _installingUpdate = true);
+    try {
+      _autoSaveTimer?.cancel();
+      await _saveProject();
+      await _saveQueue;
+      if (!mounted) return;
+      if (_saveFailed) {
+        msg('Save your project before updating.');
+        return;
+      }
+      await updates.client.openStore();
+    } catch (_) {
+      if (mounted) msg('Could not open Google Play.');
+    } finally {
+      if (mounted) super.setState(() => _installingUpdate = false);
+    }
+  }
+
+  Future<void> _showUpdateCheckError() async {
+    if (!mounted) return;
+    final open = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(AppLanguage.tr('Update App')),
+        content: Text(AppLanguage.tr(
+          'Could not check for updates. Try again later or open Google Play.',
+        )),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(AppLanguage.tr('Close')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(AppLanguage.tr('Google Play')),
+          ),
+        ],
+      ),
+    );
+    if (open == true && mounted) await _openPlayUpdateStore();
+  }
+
+  Future<void> _installDownloadedUpdate() async {
+    final updates = _playUpdate;
+    if (updates == null || _installingUpdate || !mounted) return;
+    // Do not restart while a gallery/file/export/brush operation is underway.
+    if (busy || _cutoutEditing || _isRestoringProject || _isRestartingProject ||
+        _androidGalleryOpen || isExportingPoster ||
+        _inFlightProjectOperations.isNotEmpty) {
+      msg('Finish the current edit before updating.');
+      return;
+    }
+    if (!_projectReadyForSave) {
+      msg('Autosave is off. Export your poster before leaving.');
+      return;
+    }
+    super.setState(() => _installingUpdate = true);
+    try {
+      _autoSaveTimer?.cancel();
+      await _saveProject();
+      await _saveQueue;
+      if (!mounted) return;
+      if (_saveFailed) {
+        msg('Save your project before updating.');
+        return;
+      }
+      if (!await updates.complete() && mounted) {
+        msg('Could not install the update. Please try again.');
+      }
+    } finally {
+      if (mounted) super.setState(() => _installingUpdate = false);
+    }
+  }
+
+  Future<void> _requestPlayUpdate({bool checkFirst = false}) async {
+    final updates = _playUpdate;
+    if (updates == null || _updateCommandRunning || updates.acting) return;
+    _updateCommandRunning = true;
+    updates.setMinimized(false);
+    try {
+      final info = checkFirst ||
+              updates.info.status == PlayUpdateStatus.failed ||
+              updates.info.status == PlayUpdateStatus.canceled
+          ? await updates.check()
+          : updates.info;
+      if (!mounted) return;
+      switch (info.status) {
+        case PlayUpdateStatus.current:
+          msg('Voting Pro is up to date.');
+          break;
+        case PlayUpdateStatus.downloaded:
+          await _installDownloadedUpdate();
+          break;
+        case PlayUpdateStatus.available:
+          final started = await updates.start();
+          if (!mounted) return;
+          if (started.status == PlayUpdateStatus.storeOnly) {
+            await _openPlayUpdateStore();
+          } else if (started.status == PlayUpdateStatus.failed ||
+              started.status == PlayUpdateStatus.unknown) {
+            await _showUpdateCheckError();
+          } else if (started.status == PlayUpdateStatus.current) {
+            msg('Voting Pro is up to date.');
+          }
+          break;
+        case PlayUpdateStatus.storeOnly:
+          await _openPlayUpdateStore();
+          break;
+        case PlayUpdateStatus.unknown:
+        case PlayUpdateStatus.failed:
+        case PlayUpdateStatus.canceled:
+          await _showUpdateCheckError();
+          break;
+        case PlayUpdateStatus.pending:
+        case PlayUpdateStatus.downloading:
+        case PlayUpdateStatus.installing:
+          // The expanded banner already shows the current Play status.
+          break;
+      }
+    } finally {
+      _updateCommandRunning = false;
+    }
+  }
+
   Future<void> _showPrivacyPolicy() async {
     final html = await DefaultAssetBundle.of(context)
         .loadString('docs/privacy-policy.html');
@@ -1982,6 +2157,17 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                   },
                 ),
               ),
+              if (_playUpdate != null)
+                ListTile(
+                  leading: const Icon(Icons.system_update, color: gold),
+                  title: Text(AppLanguage.tr('Update App')),
+                  trailing: const Icon(Icons.chevron_right_rounded,
+                    color: Colors.white70),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    unawaited(_requestPlayUpdate(checkFirst: true));
+                  },
+                ),
               ListTile(
                 leading: const Icon(Icons.privacy_tip_outlined, color: mint),
                 title: Text(AppLanguage.tr('Privacy Policy')),
@@ -7246,13 +7432,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_isRestartingProject && _mainRemoverSide == null &&
+    canPop: !_isRestartingProject && !_installingUpdate && _mainRemoverSide == null &&
         _editorOptions == null &&
         !showTextTools &&
         _photoToolsSide == null &&
         _templatePhotoBackgroundSide == null,
     onPopInvokedWithResult: (didPop, _) {
-      if (didPop || _isRestartingProject || _cutoutEditing) return;
+      if (didPop || _isRestartingProject || _installingUpdate || _cutoutEditing) return;
       if (_mainRemoverSide != null) {
         setState(_closeMainRemover);
       } else if (_photoToolsSide != null) {
@@ -7276,7 +7462,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     child: ExcludeFocus(
       excluding: _isRestoringProject,
       child: AbsorbPointer(
-        absorbing: _isRestoringProject || _isRestartingProject || isExportingPoster,
+        absorbing: _isRestoringProject || _isRestartingProject ||
+            isExportingPoster || _installingUpdate,
         child: Scaffold(
     key: _editorScaffoldKey,
     endDrawer: _buildSettingsDrawer(),
@@ -7333,6 +7520,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         const SizedBox(width: 8), IconButton(onPressed: busy ? null : share, tooltip: AppLanguage.tr('Share Poster'), icon: const Icon(Icons.share)),
       ]),
     ])),
+    if (_playUpdate != null)
+      PlayUpdateBanner(
+        controller: _playUpdate!,
+        onUpdate: () => unawaited(_requestPlayUpdate()),
+      ),
     Expanded(child: LayoutBuilder(builder: (context, constraints) {
       final posterHeight = ((constraints.maxWidth - 24) / canvasRatio) + (constraints.maxWidth - 24) / PosterSignature.ratio + 12;
       final maxPanelHeight = (constraints.maxHeight * 0.65).clamp(0.0, 232.0);
