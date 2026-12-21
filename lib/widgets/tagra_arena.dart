@@ -81,6 +81,7 @@ class TagraArenaPoster extends StatelessWidget {
                 width: round ? 436 : 440,
                 height: round ? 436 : 420,
                 child: TemplatePhotoViewport(
+                  faceCenteringSide: side,
                   key: ValueKey('arena-photo-${side ? "A" : "B"}'),
                   file: side ? photoA : photoB,
                   imageBuilder: photoImageBuilder?.call(side),

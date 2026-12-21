@@ -82,6 +82,7 @@ class _NeonPurpleVsTemplateState extends State<NeonPurpleVsTemplate> {
   Widget _photo(bool sideA) {
     final photo = widget.preview ? null : (sideA ? widget.photoA : widget.photoB);
     return TemplatePhotoViewport(
+      faceCenteringSide: sideA,
       file: photo,
       imageBuilder: widget.photoImageBuilder?.call(sideA),
       background: widget.photoBackgroundBuilder?.call(sideA) ??

@@ -12,6 +12,7 @@ source = gradle.read_text(encoding="utf-8")
 for dependency in (
     'implementation("androidx.core:core:1.17.0")',
     'implementation("com.google.android.play:app-update:2.1.0")',
+    'implementation("com.google.mlkit:face-detection:16.1.7")',
 ):
     if dependency in source:
         continue
@@ -37,7 +38,7 @@ if ("WindowCompat.enableEdgeToEdge(window)" not in native
         and "class MainActivity: FlutterActivity()" not in native
         and "class MainActivity : FlutterActivity()" not in native):
     raise SystemExit("Unexpected generated MainActivity; review Android configuration")
-for name in ("MainActivity.kt", "VotingProUpdateBridge.kt"):
+for name in ("MainActivity.kt", "VotingProUpdateBridge.kt", "FaceCenteringBridge.kt"):
     (activity.parent / name).write_text(
         (templates / name).read_text(encoding="utf-8"), encoding="utf-8"
     )

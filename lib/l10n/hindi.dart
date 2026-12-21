@@ -1,5 +1,12 @@
 // Hindi interface strings, keyed by canonical English UI labels.
 const hindiStrings = <String, String>{
+  "Center Face": "चेहरा केंद्र में करें",
+  "Center Face A": "चेहरा A केंद्र में करें",
+  "Center Face B": "चेहरा B केंद्र में करें",
+  "Centering face…": "चेहरा केंद्र में किया जा रहा है…",
+  "Face centered": "चेहरा केंद्र में हो गया",
+  "No face detected. Adjust the photo manually.": "चेहरा नहीं मिला। फ़ोटो स्वयं समायोजित करें।",
+  "Face centering unavailable. Adjust the photo manually.": "चेहरा केंद्र में नहीं किया जा सका। फ़ोटो स्वयं समायोजित करें।",
   "Update App": "ऐप अपडेट करें",
   "New update available": "नया अपडेट उपलब्ध है",
   "Update ready to install": "अपडेट इंस्टॉल करने के लिए तैयार है",

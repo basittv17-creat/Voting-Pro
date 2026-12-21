@@ -28,6 +28,9 @@ void main() {
     expect(text.data, contains('updates are optional'));
     expect(text.data, contains('display cutouts'));
     expect(text.data, contains('used locally to keep controls accessible'));
+    expect(text.data, contains('automatic face centering'));
+    expect(text.data, contains('Google ML Kit'));
+    expect(text.data, contains('per-installation identifier'));
     expect(text.data, isNot(contains('<p>')));
     expect(tester.takeException(), isNull);
   });

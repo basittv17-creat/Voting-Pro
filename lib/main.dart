@@ -12,6 +12,7 @@ import 'package:flutter/services.dart'
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'services/project_files.dart';
 import 'services/project_image.dart';
+import 'services/face_centering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'widgets/photo_background_settings.dart';
 import 'widgets/photo_scene.dart';
@@ -257,7 +258,9 @@ enum _EditorOptions {
 }
 
 class Editor extends StatefulWidget {
-  const Editor({super.key, this.updateClient});
+  const Editor({super.key, this.updateClient, this.faceDetector});
+
+  final FaceCenteringDetector? faceDetector;
 
   // The optional client also lets tests exercise update flows without Play.
   final PlayUpdateClient? updateClient;
@@ -273,6 +276,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   PlayUpdateController? _playUpdate;
   bool _updateCommandRunning = false;
   bool _installingUpdate = false;
+  bool _centeringFace = false;
+  bool get _faceCenteringSupported => widget.faceDetector != null || AndroidFaceCenteringDetector.supported;
   Timer? _updateStatusTimer;
 
   void _startUpdateStatusMonitor() {
@@ -2970,6 +2975,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           final File? photo = preview ? null : (sideA ? a : b);
           return TemplatePhotoViewport(
             key: ValueKey('editor-photo-viewport-${sideA ? "A" : "B"}'),
+            faceCenteringSide: sideA,
             file: photo,
             imageBuilder: preview ? null : _cutoutImageBuilder(sideA),
             background: _templatePhotoBackground(
@@ -3163,6 +3169,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           final File? photo = preview ? null : (sideA ? a : b);
           return TemplatePhotoViewport(
             key: ValueKey('editor-photo-viewport-${sideA ? "A" : "B"}'),
+            faceCenteringSide: sideA,
             file: photo,
             imageBuilder: preview ? null : _cutoutImageBuilder(sideA),
             background: _templatePhotoBackground(
@@ -6826,6 +6833,67 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _centerPhotoFace(bool sideA) async {
+    if (!_faceCenteringSupported || _centeringFace || busy ||
+        _cutoutEditing || _mainRemoverSide != null ||
+        _photoPanel == _PhotoPanel.remover || isExportingPoster ||
+        _isRestoringProject || _isRestartingProject || _installingUpdate) return;
+    final source = sideA ? a : b;
+    if (source == null) {
+      msg('Upload Your Picture first');
+      return;
+    }
+    final template = selectedReadyMadeTemplate;
+    // Only search the actual poster, never a gallery preview. A and B may
+    // contain the same file, so identify the aperture by side, not file path.
+    TemplatePhotoViewportState? viewport;
+    void findViewport(Element element) {
+      if (viewport != null) return;
+      if (element is StatefulElement &&
+          element.state is TemplatePhotoViewportState &&
+          (element.widget as TemplatePhotoViewport).faceCenteringSide == sideA) {
+        viewport = element.state as TemplatePhotoViewportState;
+        return;
+      }
+      element.visitChildren(findViewport);
+    }
+    _posterCaptureKey.currentContext?.visitChildElements(findViewport);
+    if (viewport == null) {
+      msg('Face centering unavailable. Adjust the photo manually.');
+      return;
+    }
+    bool canApply() => mounted && !busy && !_cutoutEditing &&
+        !isExportingPoster && !_isRestoringProject && !_isRestartingProject &&
+        !_installingUpdate && !_androidGalleryOpen &&
+        _mainRemoverSide == null && _photoPanel != _PhotoPanel.remover &&
+        selectedReadyMadeTemplate == template &&
+        (sideA ? a : b)?.path == source.path &&
+        (template != null || _selectedPhotoSideA == sideA);
+    super.setState(() => _centeringFace = true);
+    try {
+      final result = await viewport!.centerFace(
+        widget.faceDetector ?? const AndroidFaceCenteringDetector(),
+        canApply: canApply,
+      );
+      if (!mounted) return;
+      switch (result) {
+        case FaceCenteringResult.centered:
+          msg('Face centered');
+          break;
+        case FaceCenteringResult.noFace:
+          msg('No face detected. Adjust the photo manually.');
+          break;
+        case FaceCenteringResult.unavailable:
+          msg('Face centering unavailable. Adjust the photo manually.');
+          break;
+        case FaceCenteringResult.canceled:
+          break;
+      }
+    } finally {
+      if (mounted) super.setState(() => _centeringFace = false);
+    }
+  }
+
   void _fitWholePhoto(bool sideA) {
     setState(() {
       _photoScales[sideA] = 1.0;
@@ -6890,6 +6958,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                     () => _fitWholePhoto(sideA),
                     width: 64,
                   ),
+                  if (_faceCenteringSupported)
+                    _textToolbarButton(
+                      Icons.face_retouching_natural,
+                      _centeringFace ? 'Centering face…' : 'Center Face',
+                      _centeringFace ? null : () => unawaited(_centerPhotoFace(sideA)),
+                      width: 86,
+                    ),
                   _textToolbarButton(
                     Icons.content_cut,
                     'Remove Background',
@@ -7278,6 +7353,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           if (file != null)
             TemplatePhotoViewport(
               key: ValueKey('editor-photo-viewport-${sideA ? "A" : "B"}'),
+              faceCenteringSide: sideA,
               fullBleed: false,
               coverInsetArea: _readyTemplateOptions.any((option) =>
                   option.frame.isNotEmpty && option.frame == selectedStylishFrame),
@@ -8588,6 +8664,16 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                 tool('✂', 'BG Remover', openBackgroundRemover),
                 tool('↔', 'Fit Photo A', () => _fitWholePhoto(true)),
                 tool('↔', 'Fit Photo B', () => _fitWholePhoto(false)),
+                if (_faceCenteringSupported) ...[
+                  _textToolbarButton(Icons.face_retouching_natural,
+                      _centeringFace ? 'Centering face…' : 'Center Face A',
+                      _centeringFace ? null : () => unawaited(_centerPhotoFace(true)),
+                      width: 94),
+                  _textToolbarButton(Icons.face_retouching_natural,
+                      _centeringFace ? 'Centering face…' : 'Center Face B',
+                      _centeringFace ? null : () => unawaited(_centerPhotoFace(false)),
+                      width: 94),
+                ],
                 tool('↩', 'Classic Editor', () => setState(() {
                   _clearCanvasSelection();
                   _photoPanel = null;

@@ -78,6 +78,7 @@ class _MetallicVsBattleTemplateState extends State<MetallicVsBattleTemplate> {
   Widget _photo(bool sideA) {
     final file = widget.preview ? null : (sideA ? widget.photoA : widget.photoB);
     return TemplatePhotoViewport(
+      faceCenteringSide: sideA,
       borderRadius: BorderRadius.circular(84),
       file: file,
       imageBuilder: widget.photoImageBuilder?.call(sideA),

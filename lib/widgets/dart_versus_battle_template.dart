@@ -69,6 +69,7 @@ class _DartVersusBattleTemplateState extends State<DartVersusBattleTemplate> {
   Widget photo(bool sideA) {
     final file = widget.preview ? null : (sideA ? widget.photoA : widget.photoB);
     return TemplatePhotoViewport(
+      faceCenteringSide: sideA,
       borderRadius: BorderRadius.circular(74),
       // Clear of the central shield and corner badges.
       photoInsets: sideA

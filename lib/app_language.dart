@@ -16,6 +16,13 @@ class AppLanguage {
       isUrdu ? TextDirection.rtl : TextDirection.ltr;
 
   static const Map<String, String> _urdu = {
+    "Center Face": "چہرہ درمیان میں کریں",
+    "Center Face A": "چہرہ اے درمیان میں کریں",
+    "Center Face B": "چہرہ بی درمیان میں کریں",
+    "Centering face…": "چہرہ ایڈجسٹ ہو رہا ہے…",
+    "Face centered": "چہرہ درمیان میں ہو گیا",
+    "No face detected. Adjust the photo manually.": "چہرہ نہیں ملا۔ تصویر دستی طور پر ایڈجسٹ کریں۔",
+    "Face centering unavailable. Adjust the photo manually.": "چہرہ خودکار طور پر ایڈجسٹ نہیں ہو سکا۔ تصویر دستی طور پر ایڈجسٹ کریں۔",
     "Update App": "ایپ اپڈیٹ کریں",
     "New update available": "نئی اپڈیٹ دستیاب ہے",
     "Update ready to install": "اپڈیٹ انسٹال کرنے کے لیے تیار ہے",

@@ -9,3 +9,6 @@ After generating Android files, run `python3 scripts/configure_android_edge_to_e
 The same configuration step adds the release manifest network permissions and the Google Play flexible update bridge from `scripts/android_update/`. Always run it after generating the Android folder. The web editor does not use this Android-only bridge.
 
 Flutter requires `6.0.0+6` in `pubspec.yaml`. The generated Android Gradle file exposes that release as `versionName=6.0` and `versionCode=6`. Rebuilding does not increment the version.
+
+
+The optional Center Face action uses the bundled Google ML Kit Face Detection SDK (16.1.7). The generated native bridge accepts only a bounded, upright in-memory image, returns normalized face rectangles and does not persist them. Android photo positioning remains manual unless the user requests centering. The web build continues to use manual controls. Before publishing, review the Google Play Data safety declaration against https://developers.google.com/ml-kit/android-data-disclosure and the updated bundled/online privacy policy.

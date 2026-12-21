@@ -1,13 +1,30 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voting_pro/main.dart' as app;
+import 'package:voting_pro/services/face_centering.dart';
 
 /// Runs on Android 15 and 16 in both navigation modes. Uses the actual view
 /// metrics reported by Android, not fake padding from a widget test.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('bundled Android face detector reports no face in a blank photo',
+      (tester) async {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(const Color(0xff808080), BlendMode.src);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(640, 480);
+    try {
+      expect(await const AndroidFaceCenteringDetector().detect(image), isEmpty);
+    } finally {
+      image.dispose();
+      picture.dispose();
+    }
+  });
 
   testWidgets('editor and drawer stay inside actual Android system bars',
       (tester) async {

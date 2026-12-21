@@ -122,6 +122,7 @@ class _TagraMuqabalaDartTemplateState
   Widget _photo(bool sideA) {
     final file = widget.preview ? null : (sideA ? widget.photoA : widget.photoB);
     return TemplatePhotoViewport(
+      faceCenteringSide: sideA,
       key: ValueKey('tagra-photo-' + (sideA ? 'A' : 'B')),
       file: file,
       imageBuilder: widget.photoImageBuilder?.call(sideA),

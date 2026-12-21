@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:async';
+import '../services/face_centering.dart';
 import 'package:flutter/material.dart';
 import '../services/project_image.dart';
 
@@ -37,6 +39,44 @@ class PhotoViewportGeometry {
       offset.dx.clamp(-maxX, maxX).toDouble(),
       offset.dy.clamp(-maxY, maxY).toDouble(),
     );
+  }
+
+  /// Fit a detected face with breathing room, using the real photo aperture
+  /// (including decorative insets) and the existing pan/zoom constraints.
+  static ({double scale, Offset offset})? faceTransform({
+    required Size viewportSize,
+    required Size sourceSize,
+    required Rect face,
+    required BoxFit fit,
+    required double minScale,
+    required double maxScale,
+  }) {
+    final normalized = primaryFace([face]);
+    if (normalized == null || viewportSize.isEmpty || sourceSize.isEmpty ||
+        !viewportSize.isFinite || !sourceSize.isFinite ||
+        !minScale.isFinite || !maxScale.isFinite ||
+        minScale <= 0 || maxScale < minScale) return null;
+    final fitted = fittedImageSize(sourceSize, viewportSize, fit: fit);
+    // Keep the head comfortably inside the frame and limit enlargement of
+    // tiny/distant faces. Never exceed the existing manual zoom range.
+    final upper = math.max(minScale, math.min(maxScale, 3.5));
+    final target = math.min(
+      viewportSize.width * .46 / (fitted.width * normalized.width),
+      viewportSize.height * .46 / (fitted.height * normalized.height),
+    );
+    final scale = target.clamp(minScale, upper).toDouble();
+    final desired = Offset(
+      (.5 - normalized.center.dx) * fitted.width * scale,
+      (.5 - normalized.center.dy) * fitted.height * scale,
+    );
+    final offset = clampOffset(
+      viewportSize: viewportSize,
+      sourceSize: sourceSize,
+      scale: scale,
+      offset: desired,
+      fit: fit,
+    );
+    return (scale: scale, offset: offset);
   }
 
   static Offset anchoredOffset({
@@ -80,6 +120,7 @@ class TemplatePhotoViewport extends StatefulWidget {
     this.imageKey,
     this.imageBuilder,
     this.filterQuality = FilterQuality.high,
+    this.faceCenteringSide,
   });
 
   final File? file;
@@ -105,16 +146,21 @@ class TemplatePhotoViewport extends StatefulWidget {
   final Key? imageKey;
   final PhotoViewportImageBuilder? imageBuilder;
   final FilterQuality filterQuality;
+  /// Identifies the real A/B aperture; previews are outside the editor capture.
+  final bool? faceCenteringSide;
 
   @override
-  State<TemplatePhotoViewport> createState() => _TemplatePhotoViewportState();
+  TemplatePhotoViewportState createState() => TemplatePhotoViewportState();
 }
 
-class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
+class TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
   ImageStream? _imageStream;
   ImageStreamListener? _imageListener;
   int _imageGeneration = 0;
   Size? _sourceSize;
+  Size? _viewportSize;
+  int _manualRevision = 0;
+  bool _centering = false;
   late double _localScale;
   late Offset _localOffset;
   double _startScale = 1;
@@ -142,6 +188,17 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
   @override
   void didUpdateWidget(covariant TemplatePhotoViewport oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.file?.path != widget.file?.path ||
+        oldWidget.scale != widget.scale || oldWidget.offset != widget.offset ||
+        oldWidget.interactive != widget.interactive ||
+        oldWidget.photoInsets != widget.photoInsets ||
+        oldWidget.fullBleed != widget.fullBleed ||
+        oldWidget.coverInsetArea != widget.coverInsetArea ||
+        oldWidget.minScale != widget.minScale ||
+        oldWidget.maxScale != widget.maxScale ||
+        (oldWidget.imageBuilder == null) != (widget.imageBuilder == null)) {
+      _manualRevision++;
+    }
     if (oldWidget.file?.path != widget.file?.path) {
       _sourceSize = null;
       _localScale = _scale(widget.scale);
@@ -206,6 +263,77 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
     super.dispose();
   }
 
+  /// Run detection only on request. A delayed response cannot overwrite a new
+  /// image, manual gesture, switched template, or changed viewport.
+  Future<FaceCenteringResult> centerFace(
+    FaceCenteringDetector detector, {
+    required bool Function() canApply,
+  }) async {
+    if (_centering || widget.file == null || !widget.interactive ||
+        widget.imageBuilder != null || widget.onTransform == null ||
+        _viewportSize == null || !canApply()) {
+      return FaceCenteringResult.canceled;
+    }
+    final stream = _imageStream;
+    if (stream == null) return FaceCenteringResult.unavailable;
+    final revision = _manualRevision;
+    final generation = _imageGeneration;
+    final viewport = _viewportSize!;
+    final path = widget.file!.path;
+    bool current() => mounted && revision == _manualRevision &&
+        generation == _imageGeneration && _viewportSize == viewport &&
+        widget.file?.path == path && widget.interactive &&
+        widget.onTransform != null && widget.imageBuilder == null && canApply();
+    _centering = true;
+    final decoded = Completer<ImageInfo>();
+    final listener = ImageStreamListener((info, _) {
+      if (decoded.isCompleted) {
+        info.dispose();
+      } else {
+        decoded.complete(info);
+      }
+    }, onError: (Object error, StackTrace? stack) {
+      if (!decoded.isCompleted) decoded.completeError(error, stack);
+    });
+    ImageInfo? info;
+    try {
+      stream.addListener(listener);
+      final ImageInfo received;
+      try {
+        received = await decoded.future.timeout(const Duration(seconds: 5));
+        info = received;
+      } finally {
+        stream.removeListener(listener);
+      }
+      if (!current()) return FaceCenteringResult.canceled;
+      final image = received.image;
+      final face = primaryFace(await detector.detect(image));
+      if (!current()) return FaceCenteringResult.canceled;
+      if (face == null) return FaceCenteringResult.noFace;
+      final transform = PhotoViewportGeometry.faceTransform(
+        viewportSize: viewport,
+        sourceSize: Size(image.width.toDouble(), image.height.toDouble()),
+        face: face,
+        fit: _cover ? BoxFit.cover : BoxFit.contain,
+        minScale: _min,
+        maxScale: _max,
+      );
+      if (transform == null) return FaceCenteringResult.unavailable;
+      setState(() {
+        _localScale = transform.scale;
+        _localOffset = transform.offset;
+      });
+      widget.onTransform!(transform.scale, transform.offset);
+      widget.onTransformEnd?.call();
+      return FaceCenteringResult.centered;
+    } catch (_) {
+      return current() ? FaceCenteringResult.unavailable : FaceCenteringResult.canceled;
+    } finally {
+      info?.dispose();
+      _centering = false;
+    }
+  }
+
   Widget _photo(Size viewport) {
     final file = widget.file!;
     final image = projectImage(
@@ -229,6 +357,7 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
       final insetRect = widget.photoInsets.deflateRect(apertureRect);
       final photoRect = (_cover && widget.fullBleed) || insetRect.isEmpty ? apertureRect : insetRect;
       final viewport = photoRect.size;
+      _viewportSize = viewport;
       final scale = _scale(_localScale);
       final source = _sourceSize ?? viewport;
       final fit = _cover ? BoxFit.cover : BoxFit.contain;
@@ -302,12 +431,14 @@ class _TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           onScaleStart: canTransform ? (details) {
+            _manualRevision++;
             _startScale = scale;
             _startOffset = visibleOffset;
             _startFocalPoint = details.localFocalPoint - photoRect.topLeft;
             widget.onSelected?.call();
           } : null,
           onScaleUpdate: canTransform ? (details) {
+            _manualRevision++;
             final nextScale = _scale(_startScale * details.scale);
             final rawOffset = PhotoViewportGeometry.anchoredOffset(
               viewportSize: viewport,

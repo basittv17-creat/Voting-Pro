@@ -47,6 +47,7 @@ class KingNumberOneTemplate extends StatelessWidget {
     return ClipPath(
       clipper: const _KingShieldClipper(),
       child: TemplatePhotoViewport(
+        faceCenteringSide: side,
         key: ValueKey('king-photo-${side ? "A" : "B"}'),
         file: preview ? null : (side ? photoA : photoB),
         background: photoBackgroundBuilder?.call(side) ??
