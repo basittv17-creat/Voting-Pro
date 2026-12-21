@@ -14,7 +14,7 @@ abstract class FaceCenteringDetector {
 class AndroidFaceCenteringDetector implements FaceCenteringDetector {
   const AndroidFaceCenteringDetector();
   static const _channel = MethodChannel('voting_pro/face_centering');
-  static const maxImageSide = 1600;
+  static const maxImageSide = 720;
 
   static bool get supported => !kIsWeb && Platform.isAndroid;
 

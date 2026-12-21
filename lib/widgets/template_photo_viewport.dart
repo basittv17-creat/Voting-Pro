@@ -263,13 +263,14 @@ class TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
     super.dispose();
   }
 
-  /// Run detection only on request. A delayed response cannot overwrite a new
-  /// image, manual gesture, switched template, or changed viewport.
+  /// One best-effort adjustment, never a continuing face lock. A delayed
+  /// response cannot overwrite a new image, touch, switched template or crop.
   Future<FaceCenteringResult> centerFace(
     FaceCenteringDetector detector, {
     required bool Function() canApply,
+    Duration timeBudget = const Duration(seconds: 4),
   }) async {
-    if (_centering || widget.file == null || !widget.interactive ||
+    if (timeBudget <= Duration.zero || _centering || widget.file == null || !widget.interactive ||
         widget.imageBuilder != null || widget.onTransform == null ||
         _viewportSize == null || !canApply()) {
       return FaceCenteringResult.canceled;
@@ -280,7 +281,14 @@ class TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
     final generation = _imageGeneration;
     final viewport = _viewportSize!;
     final path = widget.file!.path;
-    bool current() => mounted && revision == _manualRevision &&
+    final elapsed = Stopwatch()..start();
+    Duration remaining() {
+      final left = timeBudget - elapsed.elapsed;
+      if (left <= Duration.zero) throw TimeoutException('Face centering expired');
+      return left;
+    }
+    bool current() => elapsed.elapsed < timeBudget &&
+        mounted && revision == _manualRevision &&
         generation == _imageGeneration && _viewportSize == viewport &&
         widget.file?.path == path && widget.interactive &&
         widget.onTransform != null && widget.imageBuilder == null && canApply();
@@ -300,14 +308,21 @@ class TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
       stream.addListener(listener);
       final ImageInfo received;
       try {
-        received = await decoded.future.timeout(const Duration(seconds: 5));
+        received = await decoded.future.timeout(remaining());
         info = received;
       } finally {
         stream.removeListener(listener);
       }
       if (!current()) return FaceCenteringResult.canceled;
       final image = received.image;
-      final face = primaryFace(await detector.detect(image));
+      // The detector owns a separate image handle until its actual work
+      // finishes; a timeout may return while native inference is still running.
+      final detectionBudget = remaining();
+      final detectionImage = image.clone();
+      final prediction = Future<List<Rect>>.sync(
+        () => detector.detect(detectionImage),
+      ).whenComplete(detectionImage.dispose);
+      final face = primaryFace(await prediction.timeout(detectionBudget));
       if (!current()) return FaceCenteringResult.canceled;
       if (face == null) return FaceCenteringResult.noFace;
       final transform = PhotoViewportGeometry.faceTransform(
@@ -462,6 +477,14 @@ class TemplatePhotoViewportState extends State<TemplatePhotoViewport> {
             widget.onTransform!(nextScale, nextOffset);
           } : null,
           onScaleEnd: canTransform ? (_) => widget.onTransformEnd?.call() : null,
+          child: content,
+        );
+      }
+      // Invalidate pending centering as soon as a finger touches the photo,
+      // before a drag or pinch wins Flutter's gesture arena.
+      if (canTransform) {
+        content = Listener(
+          onPointerDown: (_) => _manualRevision++,
           child: content,
         );
       }

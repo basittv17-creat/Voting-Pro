@@ -11,7 +11,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
-/** One bounded, on-device detection per explicit editor request. */
+/** One bounded, on-device detection per editor request. */
 class FaceCenteringBridge(messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "voting_pro/face_centering")
     private val worker = Executors.newSingleThreadExecutor()
@@ -52,7 +52,7 @@ class FaceCenteringBridge(messenger: BinaryMessenger) {
         try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            if (bounds.outWidth !in 1..1600 || bounds.outHeight !in 1..1600) {
+            if (bounds.outWidth !in 1..720 || bounds.outHeight !in 1..720) {
                 finish(result, null, "INVALID_IMAGE")
                 return
             }
@@ -64,7 +64,7 @@ class FaceCenteringBridge(messenger: BinaryMessenger) {
                 return
             }
             val options = FaceDetectorOptions.Builder()
-                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
                 .setMinFaceSize(0.08f)
                 .build()
             val detector = FaceDetection.getClient(options)

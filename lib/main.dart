@@ -277,6 +277,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   bool _updateCommandRunning = false;
   bool _installingUpdate = false;
   bool _centeringFace = false;
+  static const _autoFaceBudget = Duration(milliseconds: 1200);
+  final _faceAdjustmentRevisions = <bool, int>{};
   bool get _faceCenteringSupported => widget.faceDetector != null || AndroidFaceCenteringDetector.supported;
   Timer? _updateStatusTimer;
 
@@ -2571,6 +2573,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         }
       });
       applied = true;
+      // Display the original photo immediately. Only a fresh gallery import
+      // gets one best-effort centering attempt; never block import or autosave.
+      if (!keepRemoverOpen && _faceCenteringSupported) {
+        _scheduleAutoFaceCentering(sideA, newImageFile);
+      }
     } finally {
       if (targetPath != null) _inFlightProjectFiles.remove(targetPath);
       try {
@@ -6833,17 +6840,39 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _centerPhotoFace(bool sideA) async {
+  void _scheduleAutoFaceCentering(bool sideA, File source) {
+    final template = selectedReadyMadeTemplate;
+    final pickRevision = _photoPickRevisions[sideA];
+    final adjustmentRevision = _faceAdjustmentRevisions[sideA];
+    final elapsed = Stopwatch()..start();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || selectedReadyMadeTemplate != template ||
+          (sideA ? a : b)?.path != source.path ||
+          _photoPickRevisions[sideA] != pickRevision ||
+          _faceAdjustmentRevisions[sideA] != adjustmentRevision) return;
+      final remaining = _autoFaceBudget - elapsed.elapsed;
+      if (remaining <= Duration.zero) return;
+      unawaited(_centerPhotoFace(sideA, automatic: true, timeBudget: remaining));
+    });
+  }
+
+  Future<void> _centerPhotoFace(
+    bool sideA, {
+    bool automatic = false,
+    Duration timeBudget = const Duration(seconds: 4),
+  }) async {
     if (!_faceCenteringSupported || _centeringFace || busy ||
         _cutoutEditing || _mainRemoverSide != null ||
         _photoPanel == _PhotoPanel.remover || isExportingPoster ||
         _isRestoringProject || _isRestartingProject || _installingUpdate) return;
     final source = sideA ? a : b;
     if (source == null) {
-      msg('Upload Your Picture first');
+      if (!automatic) msg('Upload Your Picture first');
       return;
     }
     final template = selectedReadyMadeTemplate;
+    final pickRevision = _photoPickRevisions[sideA];
+    final adjustmentRevision = _faceAdjustmentRevisions[sideA];
     // Only search the actual poster, never a gallery preview. A and B may
     // contain the same file, so identify the aperture by side, not file path.
     TemplatePhotoViewportState? viewport;
@@ -6859,23 +6888,29 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     }
     _posterCaptureKey.currentContext?.visitChildElements(findViewport);
     if (viewport == null) {
-      msg('Face centering unavailable. Adjust the photo manually.');
+      if (!automatic) msg('Face centering unavailable. Adjust the photo manually.');
       return;
     }
     bool canApply() => mounted && !busy && !_cutoutEditing &&
         !isExportingPoster && !_isRestoringProject && !_isRestartingProject &&
-        !_installingUpdate && !_androidGalleryOpen &&
+        !_installingUpdate && (automatic || !_androidGalleryOpen) &&
+        _photoPickRevisions[sideA] == pickRevision &&
+        _faceAdjustmentRevisions[sideA] == adjustmentRevision &&
         _mainRemoverSide == null && _photoPanel != _PhotoPanel.remover &&
         selectedReadyMadeTemplate == template &&
         (sideA ? a : b)?.path == source.path &&
-        (template != null || _selectedPhotoSideA == sideA);
-    super.setState(() => _centeringFace = true);
+        (template != null
+            ? (!automatic || _selectedTemplatePhotoSideA == sideA)
+            : _selectedPhotoSideA == sideA);
+    if (!automatic) super.setState(() => _centeringFace = true);
     try {
       final result = await viewport!.centerFace(
         widget.faceDetector ?? const AndroidFaceCenteringDetector(),
         canApply: canApply,
+        timeBudget: timeBudget,
       );
-      if (!mounted) return;
+      // Automatic centering is opportunistic: no spinner, toast, or delay.
+      if (!mounted || automatic) return;
       switch (result) {
         case FaceCenteringResult.centered:
           msg('Face centered');
@@ -6890,11 +6925,12 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           break;
       }
     } finally {
-      if (mounted) super.setState(() => _centeringFace = false);
+      if (mounted && !automatic) super.setState(() => _centeringFace = false);
     }
   }
 
   void _fitWholePhoto(bool sideA) {
+    _faceAdjustmentRevisions.update(sideA, (v) => v + 1, ifAbsent: () => 1);
     setState(() {
       _photoScales[sideA] = 1.0;
       _photoOffsets[sideA] = Offset.zero;
@@ -6905,6 +6941,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   }
 
   void _zoomPhoto(bool sideA, double factor) {
+    _faceAdjustmentRevisions.update(sideA, (v) => v + 1, ifAbsent: () => 1);
     final current = _photoScales[sideA] ?? 1;
     setState(() {
       _photoScales[sideA] = (current * factor).clamp(0.5, 5.0).toDouble();

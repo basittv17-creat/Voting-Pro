@@ -215,4 +215,116 @@ void main() {
     expect(edits, 0);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('centering is one shot and keeps drag and pinch available',
+      (tester) async {
+    final directory = Directory.systemTemp.createTempSync('face-manual-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final file = File('${directory.path}/portrait.png')
+      ..writeAsBytesSync(img.encodePng(img.Image(width: 160, height: 160)));
+    final edits = <({double scale, Offset offset})>[];
+    await tester.runAsync(() async {
+      await tester.pumpWidget(MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 200,
+            height: 200,
+            child: TemplatePhotoViewport(
+              file: file,
+              onTransform: (scale, offset) =>
+                  edits.add((scale: scale, offset: offset)),
+            ),
+          ),
+        ),
+      ));
+      final state = tester.state<TemplatePhotoViewportState>(
+        find.byType(TemplatePhotoViewport),
+      );
+      final detector = _Detector(
+        Future.value([const Rect.fromLTRB(.15, .3, .35, .5)]),
+      );
+      expect(
+        await state.centerFace(detector, canApply: () => true),
+        FaceCenteringResult.centered,
+      );
+    });
+    await tester.pump();
+    final centered = edits.single;
+    final focus = tester.getCenter(find.byType(TemplatePhotoViewport));
+    final drag = await tester.startGesture(focus);
+    await drag.moveBy(const Offset(-25, 0));
+    await tester.pump();
+    await drag.moveBy(const Offset(-25, 15));
+    await drag.up();
+    await tester.pump();
+    expect(edits.last.offset, isNot(centered.offset));
+
+    final beforePinch = edits.last.scale;
+    final first = await tester.startGesture(focus - const Offset(35, 0));
+    final second = await tester.startGesture(focus + const Offset(35, 0));
+    await first.moveBy(const Offset(15, 0));
+    await second.moveBy(const Offset(-15, 0));
+    await tester.pump();
+    await first.moveBy(const Offset(8, 0));
+    await second.moveBy(const Offset(-8, 0));
+    await first.up();
+    await second.up();
+    await tester.pump();
+    expect(edits.last.scale, lessThan(beforePinch));
+    final count = edits.length;
+    await tester.pump(const Duration(seconds: 2));
+    expect(edits.length, count);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('touch or deadline cancels a late centering result',
+      (tester) async {
+    final directory = Directory.systemTemp.createTempSync('face-deadline-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final file = File('${directory.path}/portrait.png')
+      ..writeAsBytesSync(img.encodePng(img.Image(width: 160, height: 160)));
+    var edits = 0;
+    await tester.runAsync(() async {
+      await tester.pumpWidget(MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 200,
+            height: 200,
+            child: TemplatePhotoViewport(
+              file: file,
+              onTransform: (_, __) => edits++,
+            ),
+          ),
+        ),
+      ));
+      final state = tester.state<TemplatePhotoViewportState>(
+        find.byType(TemplatePhotoViewport),
+      );
+      const face = Rect.fromLTRB(.15, .3, .35, .5);
+      final response = Completer<List<Rect>>();
+      final detector = _Detector(response.future);
+      final pending = state.centerFace(detector, canApply: () => true);
+      await detector.called.future.timeout(const Duration(seconds: 4));
+      final pointer = await tester.startGesture(
+        tester.getCenter(find.byType(TemplatePhotoViewport)),
+      );
+      response.complete([face]);
+      expect(await pending, FaceCenteringResult.canceled);
+      await pointer.up();
+
+      final lateResponse = Completer<List<Rect>>();
+      final lateDetector = _Detector(lateResponse.future);
+      final slow = state.centerFace(
+        lateDetector,
+        canApply: () => true,
+        timeBudget: const Duration(milliseconds: 80),
+      );
+      await lateDetector.called.future.timeout(const Duration(seconds: 4));
+      expect(await slow, isNot(FaceCenteringResult.centered));
+      lateResponse.complete([face]);
+      await Future<void>.delayed(Duration.zero);
+    });
+    expect(edits, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

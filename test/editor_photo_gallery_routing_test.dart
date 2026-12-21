@@ -111,7 +111,8 @@ void main() {
         final target = viewport(photo);
         expect(target, findsOneWidget, reason: '$name photo $side');
         expect(tester.widget<TemplatePhotoViewport>(target).faceCenteringSide,
-            side == 'A', reason: '$name face-centering side');
+            side == 'A',
+            reason: '$name face-centering side');
         await tester.ensureVisible(target);
         await tester.pumpAndSettle();
         final rect = tester.getRect(target);

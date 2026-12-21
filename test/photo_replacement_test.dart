@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voting_pro/app_language.dart';
 import 'package:voting_pro/main.dart';
+import 'package:voting_pro/services/face_centering.dart';
 import 'package:voting_pro/widgets/template_photo_viewport.dart';
 
 class _Gallery extends ImagePickerPlatform {
@@ -41,6 +43,18 @@ class _TestProjectDirectory extends PathProviderPlatform {
 
   @override
   Future<String?> getApplicationSupportPath() async => directory.path;
+}
+
+class _FaceDetector implements FaceCenteringDetector {
+  int calls = 0;
+  final called = Completer<void>();
+
+  @override
+  Future<List<Rect>> detect(ui.Image image) async {
+    calls++;
+    if (!called.isCompleted) called.complete();
+    return [const Rect.fromLTRB(.2, .25, .4, .45)];
+  }
 }
 
 void main() {
@@ -313,6 +327,54 @@ void main() {
       expect((editor.a as File).path, kept);
     });
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('new gallery photo gets one silent automatic crop',
+      (tester) async {
+    final directory = Directory.systemTemp.createTempSync('auto-face-pick-');
+    final originalPicker = ImagePickerPlatform.instance;
+    final originalDirectories = PathProviderPlatform.instance;
+    final gallery = _Gallery();
+    final detector = _FaceDetector();
+    ImagePickerPlatform.instance = gallery;
+    PathProviderPlatform.instance = _TestProjectDirectory(directory);
+    addTearDown(() {
+      ImagePickerPlatform.instance = originalPicker;
+      PathProviderPlatform.instance = originalDirectories;
+      directory.deleteSync(recursive: true);
+    });
+    SharedPreferences.setMockInitialValues({});
+    final file = File('${directory.path}/new.png')
+      ..writeAsBytesSync(img.encodePng(img.Image(width: 160, height: 160)));
+    gallery.nextImage = XFile(file.path);
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        MaterialApp(home: Editor(faceDetector: detector)),
+      );
+      final dynamic editor = tester.state(find.byType(Editor));
+      await (editor.projectRestoreFuture as Future<void>).timeout(
+        const Duration(seconds: 8),
+      );
+      await (editor.pick(true) as Future<void>);
+      await tester.pump();
+      await detector.called.future.timeout(const Duration(seconds: 4));
+      await Future<void>.delayed(Duration.zero);
+      await tester.pump();
+    });
+    await tester.pumpAndSettle();
+    final a = find.byKey(const ValueKey('editor-photo-viewport-A'));
+    expect(tester.widget<TemplatePhotoViewport>(a).scale, greaterThan(1));
+    expect(detector.calls, 1);
+    expect(find.text('Centering face…'), findsNothing);
+    expect(find.text('Face centered'), findsNothing);
+    final fit = find.text('Fit Photo');
+    await tester.ensureVisible(fit);
+    await tester.tap(fit);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TemplatePhotoViewport>(a).scale, 1);
+    expect(detector.calls, 1);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
