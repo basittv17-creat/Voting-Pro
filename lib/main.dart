@@ -13,6 +13,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'services/project_files.dart';
 import 'services/project_image.dart';
 import 'services/face_centering.dart';
+import 'services/tutorial_launch.dart';
+import 'widgets/editor_guide.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'widgets/photo_background_settings.dart';
 import 'widgets/photo_scene.dart';
@@ -64,7 +66,10 @@ class _PhotoEditInProgress implements Exception {
 
 enum _PhotoPanel { remover, backgrounds }
 
-Future<void> main() async {
+Future<void> main() => runVotingPro();
+
+// Integration tests can start the unchanged editor without a first-run modal.
+Future<void> runVotingPro({bool automaticGuide = true}) async {
   WidgetsFlutterBinding.ensureInitialized();
   // The Android host enables edge-to-edge once, using AndroidX WindowCompat.
   try {
@@ -73,12 +78,13 @@ Future<void> main() async {
   } catch (_) {
     AppLanguage.current = 'en';
   }
-  runApp(const PosterApp());
+  runApp(PosterApp(automaticGuide: automaticGuide));
 }
 const mint = Color(0xFF79F0D6), gold = Color(0xFFFFD84D), dark = Color(0xFF080E19);
 
 class PosterApp extends StatelessWidget {
-  const PosterApp({super.key});
+  const PosterApp({super.key, this.automaticGuide = true});
+  final bool automaticGuide;
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<String>(
     valueListenable: AppLanguage.changes,
@@ -96,14 +102,15 @@ class PosterApp extends StatelessWidget {
           child: child!,
         ),
       ),
-      home: const SplashScreen(),
+      home: SplashScreen(automaticGuide: automaticGuide),
     ),
   );
 }
 
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({super.key, this.automaticGuide = true});
+  final bool automaticGuide;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -125,7 +132,7 @@ class _SplashScreenState extends State<SplashScreen>
       if (status == AnimationStatus.completed && mounted) {
         Navigator.of(context).pushReplacement(
           PageRouteBuilder<void>(
-            pageBuilder: (_, __, ___) => const Editor(),
+            pageBuilder: (_, __, ___) => Editor(automaticGuide: widget.automaticGuide),
             transitionDuration: const Duration(milliseconds: 350),
             transitionsBuilder: (_, animation, __, child) =>
                 FadeTransition(opacity: animation, child: child),
@@ -258,7 +265,11 @@ enum _EditorOptions {
 }
 
 class Editor extends StatefulWidget {
-  const Editor({super.key, this.updateClient, this.faceDetector});
+  const Editor({super.key, this.updateClient, this.faceDetector,
+    this.automaticGuide = false, this.tutorialClient});
+
+  final bool automaticGuide;
+  final TutorialLaunchClient? tutorialClient;
 
   final FaceCenteringDetector? faceDetector;
 
@@ -277,6 +288,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   bool _updateCommandRunning = false;
   bool _installingUpdate = false;
   bool _centeringFace = false;
+  bool _guideOpen = false;
+  bool _guideRequested = false;
   static const _autoFaceBudget = Duration(milliseconds: 1200);
   final _faceAdjustmentRevisions = <bool, int>{};
   bool get _faceCenteringSupported => widget.faceDetector != null || AndroidFaceCenteringDetector.supported;
@@ -679,9 +692,91 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         if (mounted) unawaited(_playUpdate!.check());
       });
     }
+    Future<void> startupReady = projectRestoreFuture;
     if (_usesAndroidGallery) {
       _androidGalleryOpen = true;
-      unawaited(projectRestoreFuture.then((_) => recoverGalleryPhoto()));
+      startupReady = projectRestoreFuture.then((_) => recoverGalleryPhoto());
+      unawaited(startupReady);
+    }
+    if (widget.automaticGuide) {
+      final client = widget.tutorialClient ??
+          (AndroidTutorialLaunchClient.supported ? const AndroidTutorialLaunchClient() : null);
+      if (client != null) unawaited(_maybeShowFirstGuide(client, startupReady));
+    }
+  }
+
+  Future<void> _maybeShowFirstGuide(
+    TutorialLaunchClient client, Future<void> startupReady,
+  ) async {
+    try {
+      await startupReady;
+      if (!mounted || _guideRequested || !_projectReadyForSave) return;
+      // Claim the install before showing anything. Android updates, including
+      // updates for users without a saved project, return false.
+      final fresh = await client.claimFreshInstall();
+      if (!fresh || !mounted || _guideRequested) return;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || _guideRequested || _guideOpen || busy ||
+          _isRestoringProject || _isRestartingProject || _androidGalleryOpen ||
+          _cutoutEditing || isExportingPoster || _installingUpdate ||
+          _editorScaffoldKey.currentState?.isEndDrawerOpen == true ||
+          ModalRoute.of(context)?.isCurrent != true) return;
+      unawaited(_showEditorGuide());
+    } catch (_) {
+      // The editor never waits for or depends on this optional native check.
+    }
+  }
+
+  // Only the visible editor tree is searched, in the priority order of the
+  // named targets. Gallery previews and the tutorial itself cannot match.
+  BuildContext? _guideTarget(List<String> targets) {
+    for (final target in targets) {
+      final posterTarget = target.startsWith('photo-frame-') ||
+          target.startsWith('editor-photo-viewport-') ||
+          target.startsWith('photo-name-strip-');
+      final root = posterTarget ? _posterCaptureKey.currentContext : _editorScaffoldKey.currentContext;
+      if (root == null) continue;
+      Element? match;
+      void visit(Element element) {
+        if (match != null) return;
+        final widget = element.widget;
+        if (widget.key == ValueKey(target)) {
+          match = element;
+          return;
+        }
+        // Dedicated ready-made templates may use their own photo widget key.
+        if (widget is TemplatePhotoViewport &&
+            (target == 'editor-photo-viewport-A' && widget.faceCenteringSide == true ||
+             target == 'editor-photo-viewport-B' && widget.faceCenteringSide == false)) {
+          match = element;
+          return;
+        }
+        element.visitChildren(visit);
+      }
+      root.visitChildElements(visit);
+      if (match != null) return match;
+    }
+    return null;
+  }
+
+  Future<void> _showEditorGuide() async {
+    if (!mounted || _guideOpen || _isRestoringProject ||
+        _isRestartingProject || isExportingPoster || _installingUpdate ||
+        _cutoutEditing || _androidGalleryOpen || busy) return;
+    _guideRequested = true;
+    _guideOpen = true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    try {
+      await showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        barrierColor: Colors.transparent,
+        barrierLabel: AppLanguage.tr('How to use Voting Pro'),
+        transitionDuration: const Duration(milliseconds: 180),
+        pageBuilder: (_, __, ___) => EditorGuide(findTarget: _guideTarget),
+      );
+    } finally {
+      _guideOpen = false;
     }
   }
 
@@ -2175,6 +2270,17 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
                     unawaited(_requestPlayUpdate(checkFirst: true));
                   },
                 ),
+              ListTile(
+                key: const ValueKey('settings-guide'),
+                leading: const Icon(Icons.school_outlined, color: gold),
+                title: Text(AppLanguage.tr('How to use Voting Pro')),
+                trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white70),
+                onTap: () {
+                  _guideRequested = true;
+                  Navigator.of(context).pop();
+                  unawaited(_showEditorGuide());
+                },
+              ),
               ListTile(
                 leading: const Icon(Icons.privacy_tip_outlined, color: mint),
                 title: Text(AppLanguage.tr('Privacy Policy')),
@@ -6117,6 +6223,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
 
   Widget letterStyleTool(String asset, String title, VoidCallback tap) {
     return Container(
+      key: const {
+        'Add Photo A', 'Add Photo B', 'Change Photo A', 'Change Photo B',
+        'Ready-made Templates', 'Templates', 'Text', 'BG Remover',
+        'A Side Label', 'B Side Label', '3D Backgrounds', 'Background',
+        'Stickers', 'Voting Sticker', 'Emoji', 'Frame', 'Stylish Frames',
+        'Canvas', 'VS Styles',
+      }.contains(title) ? ValueKey('guide-tool-$title') : null,
       width: 94,
       height: 68,
       margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -6457,6 +6570,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     final labelColor =
         tap == null ? Colors.white38 : (emphasized ? gold : Colors.white);
     return Container(
+      key: const {'Zoom In', 'Backgrounds', 'Remove Background', 'Add Text'}
+          .contains(title) ? ValueKey('guide-photo-$title') : null,
       width: isBack ? 48 : width,
       height: 68,
       margin: const EdgeInsets.symmetric(horizontal: 2),
@@ -7619,6 +7734,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         SizedBox(
           width: 48, height: 48,
           child: IconButton(
+            key: const ValueKey('guide-settings'),
             tooltip: AppLanguage.tr('Settings'),
             padding: EdgeInsets.zero,
             iconSize: 21,
@@ -7629,8 +7745,8 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
       ]),
       const SizedBox(height: 10),
       Row(children: [
-        Expanded(child: ElevatedButton.icon(onPressed: busy ? null : save, icon: const Icon(Icons.download_rounded), label: Text(AppLanguage.tr(busy ? 'ذرا انتظار کریں…' : 'Save Poster ↓'), textDirection: AppLanguage.direction))),
-        const SizedBox(width: 8), IconButton(onPressed: busy ? null : share, tooltip: AppLanguage.tr('Share Poster'), icon: const Icon(Icons.share)),
+        Expanded(child: ElevatedButton.icon(key: const ValueKey('guide-save'), onPressed: busy ? null : save, icon: const Icon(Icons.download_rounded), label: Text(AppLanguage.tr(busy ? 'ذرا انتظار کریں…' : 'Save Poster ↓'), textDirection: AppLanguage.direction))),
+        const SizedBox(width: 8), IconButton(key: const ValueKey('guide-share'), onPressed: busy ? null : share, tooltip: AppLanguage.tr('Share Poster'), icon: const Icon(Icons.share)),
       ]),
     ])),
     if (_playUpdate != null)

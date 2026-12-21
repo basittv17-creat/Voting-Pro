@@ -18,7 +18,7 @@ void main() {
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove('voting_pro_project_v1');
     await preferences.remove('voting_pro_project_backup_v1');
-    await voting_pro.main();
+    await voting_pro.runVotingPro(automaticGuide: false);
     await tester.pumpAndSettle();
 
     final main = find.byKey(const PageStorageKey('main-toolbar'));

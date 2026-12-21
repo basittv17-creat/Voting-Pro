@@ -23,7 +23,7 @@ void main() {
         );
 
     mark('test-start');
-    await voting_pro.main();
+    await voting_pro.runVotingPro(automaticGuide: false);
     await settle();
     mark('app-ready-before-surface-conversion');
     // Android starts with a surface-backed Flutter view whose test geometry

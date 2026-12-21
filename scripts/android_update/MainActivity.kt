@@ -8,6 +8,7 @@ import io.flutter.embedding.engine.FlutterEngine
 class MainActivity : FlutterActivity() {
     private var updates: VotingProUpdateBridge? = null
     private var faceCentering: FaceCenteringBridge? = null
+    private var tutorialLaunch: TutorialLaunchBridge? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,9 +24,12 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         updates = VotingProUpdateBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         faceCentering = FaceCenteringBridge(flutterEngine.dartExecutor.binaryMessenger)
+        tutorialLaunch = TutorialLaunchBridge(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        tutorialLaunch?.close()
+        tutorialLaunch = null
         faceCentering?.close()
         faceCentering = null
         updates?.close()

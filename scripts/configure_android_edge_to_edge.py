@@ -38,7 +38,7 @@ if ("WindowCompat.enableEdgeToEdge(window)" not in native
         and "class MainActivity: FlutterActivity()" not in native
         and "class MainActivity : FlutterActivity()" not in native):
     raise SystemExit("Unexpected generated MainActivity; review Android configuration")
-for name in ("MainActivity.kt", "VotingProUpdateBridge.kt", "FaceCenteringBridge.kt"):
+for name in ("MainActivity.kt", "VotingProUpdateBridge.kt", "FaceCenteringBridge.kt", "TutorialLaunchBridge.kt"):
     (activity.parent / name).write_text(
         (templates / name).read_text(encoding="utf-8"), encoding="utf-8"
     )

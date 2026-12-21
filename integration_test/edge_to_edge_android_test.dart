@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voting_pro/main.dart' as app;
@@ -26,10 +27,16 @@ void main() {
     }
   });
 
+  testWidgets('Android tutorial claim cannot succeed twice', (tester) async {
+    const channel = MethodChannel('voting_pro/tutorial_launch');
+    expect(await channel.invokeMethod<bool>('claimFreshInstall'), isA<bool>());
+    expect(await channel.invokeMethod<bool>('claimFreshInstall'), isFalse);
+  });
+
   testWidgets('editor and drawer stay inside actual Android system bars',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
-    await app.main();
+    await app.runVotingPro(automaticGuide: false);
     await tester.pumpAndSettle();
 
     final media = MediaQueryData.fromView(tester.view);

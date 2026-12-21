@@ -72,7 +72,7 @@ void main() {
           const Duration(seconds: 30),
         );
 
-    await app.main();
+    await app.runVotingPro(automaticGuide: false);
     await settle();
     // Android's surface-backed Flutter view reports zero test geometry until
     // it is converted. Wait for the converted view to lay out before tapping.

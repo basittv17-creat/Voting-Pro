@@ -31,6 +31,7 @@ void main() {
     expect(text.data, contains('Automatic face centering'));
     expect(text.data, contains('Google ML Kit'));
     expect(text.data, contains('per-installation identifier'));
+    expect(text.data, contains('device-local marker'));
     expect(text.data, isNot(contains('<p>')));
     expect(tester.takeException(), isNull);
   });

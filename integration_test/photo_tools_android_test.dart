@@ -93,7 +93,7 @@ void main() {
         'showVs': true,
       }),
     );
-    await voting_pro.main();
+    await voting_pro.runVotingPro(automaticGuide: false);
     mark('app-main-returned');
     await tester.pumpAndSettle();
     mark('initial-layout-settled');
@@ -460,7 +460,7 @@ void main() {
         'selectedReadyMadeTemplate': 'royal_a_vs_b_battle',
       }),
     );
-    await voting_pro.main();
+    await voting_pro.runVotingPro(automaticGuide: false);
     await tester.pumpAndSettle();
 
     // Image transparency is decoded asynchronously in a worker isolate.
