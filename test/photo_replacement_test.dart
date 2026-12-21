@@ -47,12 +47,10 @@ class _TestProjectDirectory extends PathProviderPlatform {
 
 class _FaceDetector implements FaceCenteringDetector {
   int calls = 0;
-  final called = Completer<void>();
 
   @override
   Future<List<Rect>> detect(ui.Image image) async {
     calls++;
-    if (!called.isCompleted) called.complete();
     return [const Rect.fromLTRB(.2, .25, .4, .45)];
   }
 }
@@ -359,7 +357,13 @@ void main() {
       );
       await (editor.pick(true) as Future<void>);
       await tester.pump();
-      await detector.called.future.timeout(const Duration(seconds: 4));
+      // The image codec and the editor's frame callbacks run in different
+      // test zones. Keep pumping while real image I/O completes.
+      for (var i = 0; i < 100 && detector.calls == 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await tester.pump();
+      }
+      expect(detector.calls, 1);
       await Future<void>.delayed(Duration.zero);
       await tester.pump();
     });

@@ -184,8 +184,6 @@ void main() {
     addTearDown(() => directory.deleteSync(recursive: true));
     File photo(String name) => File('${directory.path}/$name.png')
       ..writeAsBytesSync(img.encodePng(img.Image(width: 160, height: 160)));
-    final response = Completer<List<Rect>>();
-    final detector = _Detector(response.future);
     final first = photo('first');
     final second = photo('second');
     var edits = 0;
@@ -202,6 +200,8 @@ void main() {
           ),
         );
     await tester.runAsync(() async {
+      final response = Completer<List<Rect>>();
+      final detector = _Detector(response.future);
       await tester.pumpWidget(frame(first));
       final state = tester.state<TemplatePhotoViewportState>(
         find.byType(TemplatePhotoViewport),
