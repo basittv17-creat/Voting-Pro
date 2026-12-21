@@ -212,7 +212,13 @@ class _EditorGuideState extends State<EditorGuide>
           final bounds = Offset.zero & surface.size;
           final visible = Rect.fromPoints(first, last).inflate(5).intersect(bounds);
           if (visible.isFinite && visible.width > 14 && visible.height > 14) {
-            rect = visible;
+            // On very large/tall photo apertures highlight the gesture area
+            // instead of dimming every available space for the lesson card.
+            rect = Rect.fromCenter(
+              center: visible.center,
+              width: math.min(visible.width, bounds.width * .88),
+              height: math.min(visible.height, bounds.height * .42),
+            ).intersect(bounds);
           }
         }
         if (_target != rect) setState(() => _target = rect);
@@ -305,6 +311,7 @@ class _EditorGuideState extends State<EditorGuide>
   Widget _card(BuildContext context, double maxHeight) {
     final tr = AppLanguage.tr;
     final last = _index == guideSteps.length - 1;
+    final compact = maxHeight < 240;
     return Semantics(
       container: true,
       child: Directionality(
@@ -318,7 +325,7 @@ class _EditorGuideState extends State<EditorGuide>
             borderRadius: BorderRadius.circular(22),
             clipBehavior: Clip.antiAlias,
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.all(compact ? 8 : 16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -344,7 +351,7 @@ class _EditorGuideState extends State<EditorGuide>
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: compact ? 4 : 12),
                   Flexible(
                     child: SingleChildScrollView(
                       child: Column(
@@ -388,7 +395,7 @@ class _EditorGuideState extends State<EditorGuide>
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: compact ? 4 : 12),
                   Row(children: [
                     if (_index > 0)
                       TextButton(
@@ -430,8 +437,12 @@ class _EditorGuideState extends State<EditorGuide>
         final above = target?.top ?? 0.0;
         final below = target == null ? 0.0 : size.height - target.bottom;
         final cardOnTop = above > below;
-        final room = math.max(above, below) - 24;
-        final separate = target != null && room >= 245;
+        final room = math.max(above, below) - 20;
+        final leftRoom = target?.left ?? 0.0;
+        final rightRoom = target == null ? 0.0 : size.width - target.right;
+        final sideRoom = math.max(leftRoom, rightRoom) - 20;
+        final separate = target != null && room >= 155;
+        final side = !separate && target != null && sideRoom >= 190;
         final cardHeight = separate ? room : math.max(0.0, size.height - 20);
         return SizedBox.expand(
           key: _surface,
@@ -468,15 +479,36 @@ class _EditorGuideState extends State<EditorGuide>
                     ),
                   ),
                 ),
-              Align(
-                alignment: separate
-                    ? (cardOnTop ? Alignment.topCenter : Alignment.bottomCenter)
-                    : Alignment.center,
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: _card(context, cardHeight),
+              if (separate)
+                Positioned(
+                  left: 10,
+                  right: 10,
+                  top: cardOnTop ? 10 : target!.bottom + 10,
+                  bottom: cardOnTop ? size.height - target!.top + 10 : 10,
+                  child: Align(
+                    alignment: cardOnTop ? Alignment.topCenter : Alignment.bottomCenter,
+                    child: _card(context, cardHeight),
+                  ),
+                )
+              else if (side)
+                Positioned(
+                  left: leftRoom > rightRoom ? 10 : target!.right + 10,
+                  right: leftRoom > rightRoom ? size.width - target!.left + 10 : 10,
+                  top: 10,
+                  bottom: 10,
+                  child: Align(
+                    alignment: Alignment.center,
+                    child: _card(context, cardHeight),
+                  ),
+                )
+              else
+                Align(
+                  alignment: Alignment.center,
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: _card(context, cardHeight),
+                  ),
                 ),
-              ),
             ],
           ),
         );

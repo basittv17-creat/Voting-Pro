@@ -54,11 +54,14 @@ void main() {
     await tester.tap(next);
     await _frames(tester);
     expect(highlight, findsOneWidget);
-    expect(find.text('Add Photo A'), findsWidgets);
+    final title = find.byKey(const ValueKey('guide-title'));
+    expect(tester.widget<Text>(title).data, 'Add Photo A');
+    final card = find.byKey(const ValueKey('editor-guide-card'));
+    expect(tester.getRect(card).overlaps(tester.getRect(highlight)), isFalse);
     // A spotlight tap advances the lesson, not the actual gallery picker.
     await tester.tap(highlight);
     await _frames(tester);
-    expect(find.text('Add Photo B'), findsWidgets);
+    expect(tester.widget<Text>(title).data, 'Add Photo B');
     await tester.tap(next);
     await _frames(tester);
     expect(find.text('Zoom and move a photo'), findsOneWidget);
