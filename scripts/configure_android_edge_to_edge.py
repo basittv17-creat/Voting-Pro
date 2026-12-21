@@ -22,6 +22,14 @@ for dependency in (
         source += "\n\ndependencies {\n    " + dependency + "\n}\n"
     else:
         raise SystemExit("Unexpected generated Gradle dependencies blocks")
+# Dart requires a three-part semantic version. Preserve the user's exact
+# Android display name (6.0) while keeping the numeric build code from pubspec.
+version_anchor = "versionName = flutter.versionName"
+version_name = 'versionName = if (flutter.versionName == "6.0.0") "6.0" else flutter.versionName'
+if version_name not in source:
+    if source.count(version_anchor) != 1:
+        raise SystemExit("Unexpected generated Gradle versionName field")
+    source = source.replace(version_anchor, version_name, 1)
 gradle.write_text(source, encoding="utf-8")
 
 native = activity.read_text(encoding="utf-8")

@@ -1,0 +1,122 @@
+name: Android 15 and 16 Edge-to-Edge
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'lib/**'
+      - 'scripts/**'
+      - 'integration_test/edge_to_edge_android_test.dart'
+      - 'test/android_edge_to_edge_test.dart'
+      - 'pubspec.yaml'
+      - '.github/workflows/android-edge-to-edge.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  system-insets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35, 36]
+    env:
+      ANDROID_API: ${{ matrix.api }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: Generate Android host with production SDK
+        run: |
+          set -euo pipefail
+          cp pubspec.lock "$RUNNER_TEMP/pubspec.lock"
+          flutter create . --platforms=android,web --project-name votingpro --org com.awasigogera --no-pub
+          cp "$RUNNER_TEMP/pubspec.lock" pubspec.lock
+          python3 scripts/configure_android_edge_to_edge.py
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          for old, new in (
+              ("compileSdk = flutter.compileSdkVersion", "compileSdk = 36"),
+              ("targetSdk = flutter.targetSdkVersion", "targetSdk = 36"),
+          ):
+              if s.count(old) != 1:
+                  raise SystemExit(f"Unexpected SDK configuration: {old}")
+              s = s.replace(old, new, 1)
+          p.write_text(s)
+          PY
+          bash scripts/fetch_bg_remover_model.sh
+          flutter pub get --enforce-lockfile
+
+      - name: Prepare Android emulator
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpulse0 xvfb libgl1-mesa-dri mesa-utils
+          image="system-images;android-$ANDROID_API;google_apis;x86_64"
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f -print | sort -V | tail -1)"
+          test -n "$manager"
+          "$manager" --sdk_root="$ANDROID_HOME" 'emulator' 'platform-tools' "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/voting-pro-edge-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$(dirname "$manager")/avdmanager" create avd --force \
+            --name voting_pro_edge --package "$image" --device pixel_2 \
+            --path "$ANDROID_AVD_HOME/voting_pro_edge.avd"
+          printf 'ANDROID_AVD_HOME=%s\n' "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          printf '%s\n' "$ANDROID_HOME/emulator" "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+
+      - name: Test gesture and three-button navigation insets
+        run: |
+          set -euo pipefail
+          export DISPLAY=:99
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export GALLIUM_DRIVER=llvmpipe
+          export MESA_LOADER_DRIVER_OVERRIDE=llvmpipe
+          Xvfb "$DISPLAY" -screen 0 1600x2400x24 -ac +extension GLX +render -noreset > "$RUNNER_TEMP/edge-xvfb.log" 2>&1 &
+          xvfb_pid=$!
+          emulator_pid=''
+          cleanup() {
+            timeout 10s adb -s emulator-5554 emu kill || true
+            if [ -n "$emulator_pid" ]; then kill "$emulator_pid" 2>/dev/null || true; fi
+            kill "$xvfb_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for second in $(seq 1 20); do
+            if glxinfo -B > "$RUNNER_TEMP/edge-glxinfo.log" 2>&1; then break; fi
+            sleep 1
+          done
+          grep -qi llvmpipe "$RUNNER_TEMP/edge-glxinfo.log"
+          adb start-server
+          emulator -avd voting_pro_edge -no-audio -no-snapshot -no-boot-anim -gpu host -feature -Vulkan -port 5554 > "$RUNNER_TEMP/edge-emulator.log" 2>&1 &
+          emulator_pid=$!
+          timeout 90 adb -s emulator-5554 wait-for-device
+          timeout 180 bash -c 'until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          test "$(adb -s emulator-5554 shell getprop ro.build.version.sdk | tr -d "\r")" = "$ANDROID_API"
+          adb -s emulator-5554 shell wm size 590x1278
+          adb -s emulator-5554 shell wm density 240
+          adb -s emulator-5554 shell input keyevent KEYCODE_WAKEUP
+          adb -s emulator-5554 shell wm dismiss-keyguard
+          for navigation in gestural threebutton; do
+            overlay="com.android.internal.systemui.navbar.$navigation"
+            adb -s emulator-5554 shell cmd overlay enable-exclusive --category "$overlay"
+            sleep 3
+            adb -s emulator-5554 shell cmd overlay list | grep -F "[x] $overlay"
+            echo "EDGE_TO_EDGE_API=${ANDROID_API} NAVIGATION=$navigation"
+            bash scripts/retry_dependency_download.sh flutter drive --no-pub -d emulator-5554 --driver=test_driver/android_screenshot_driver.dart --target=integration_test/edge_to_edge_android_test.dart
+          done

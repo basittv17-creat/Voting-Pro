@@ -11,6 +11,7 @@ import '../services/project_files.dart';
 import '../services/offline_bg_remover.dart';
 import '../services/mask_history.dart';
 import '../app_language.dart';
+import 'system_bar_style.dart';
 
 /// Full-screen editor following the three approved Voting Pro mockups.
 /// The AI model, manual brush and PNG export run on the device without an API.
@@ -972,6 +973,7 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
       child: Scaffold(
       backgroundColor: dark,
       appBar: AppBar(
+        systemOverlayStyle: votingProSystemBarStyle,
         backgroundColor: dark,
         foregroundColor: gold,
         title: Column(
@@ -995,6 +997,7 @@ class BackgroundRemoverPageState extends State<BackgroundRemoverPage> {
       ),
       body: SafeArea(
         child: Column(
+          key: const ValueKey('bg-remover-safe-content'),
           children: [
             if (_busy) const LinearProgressIndicator(color: mint),
             Expanded(

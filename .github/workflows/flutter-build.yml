@@ -170,7 +170,9 @@ jobs:
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/apk-badging.txt"
           VERSION="$(sed -n 's/^version: //p' pubspec.yaml)"
-          grep -F "package: name='com.awasigogera.votingpro' versionCode='${VERSION##*+}' versionName='${VERSION%%+*}'" "$RUNNER_TEMP/apk-badging.txt"
+          VERSION_NAME="${VERSION%%+*}"
+          if [ "$VERSION_NAME" = "6.0.0" ]; then VERSION_NAME="6.0"; fi
+          grep -F "package: name='com.awasigogera.votingpro' versionCode='${VERSION##*+}' versionName='$VERSION_NAME'" "$RUNNER_TEMP/apk-badging.txt"
           grep -Fx "targetSdkVersion:'36'" "$RUNNER_TEMP/apk-badging.txt"
           "$AAPT" dump permissions "$APK" > "$RUNNER_TEMP/apk-permissions.txt"
           grep -F "android.permission.INTERNET" "$RUNNER_TEMP/apk-permissions.txt"

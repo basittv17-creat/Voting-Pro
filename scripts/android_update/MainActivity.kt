@@ -9,8 +9,13 @@ class MainActivity : FlutterActivity() {
     private var updates: VotingProUpdateBridge? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        WindowCompat.enableEdgeToEdge(window)
         super.onCreate(savedInstanceState)
+        // Configure the real window after Flutter has initialized its host.
+        WindowCompat.enableEdgeToEdge(window)
+        val insets = WindowCompat.getInsetsController(window, window.decorView)
+        // Voting Pro is dark regardless of the device's light/dark setting.
+        insets.isAppearanceLightStatusBars = false
+        insets.isAppearanceLightNavigationBars = false
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

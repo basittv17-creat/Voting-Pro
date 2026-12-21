@@ -8,7 +8,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart'
-    show LogicalKeyboardKey, SystemChrome, SystemUiMode, SystemUiOverlayStyle;
+    show LogicalKeyboardKey, SystemUiOverlayStyle;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'services/project_files.dart';
 import 'services/project_image.dart';
@@ -53,6 +53,7 @@ import 'services/mask_history.dart';
 import 'app_language.dart';
 import 'services/play_update.dart';
 import 'widgets/play_update_banner.dart';
+import 'widgets/system_bar_style.dart';
 
 void _ignoreTemplatePhotoPick(bool sideA) {}
 
@@ -64,9 +65,7 @@ enum _PhotoPanel { remover, backgrounds }
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!kIsWeb && Platform.isAndroid) {
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  }
+  // The Android host enables edge-to-edge once, using AndroidX WindowCompat.
   try {
     final prefs = await SharedPreferences.getInstance();
     AppLanguage.current = AppLanguage.normalize(prefs.getString(AppLanguage.preferenceKey));
@@ -90,7 +89,7 @@ class PosterApp extends StatelessWidget {
       theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: dark),
       // Keep A/B poster geometry fixed when switching the interface language.
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
+        value: votingProSystemBarStyle,
         child: Directionality(
           textDirection: TextDirection.ltr,
           child: child!,
@@ -2111,6 +2110,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             .clamp(260.0, 340.0).toDouble(),
         child: SafeArea(
           child: ListView(
+            key: const ValueKey('settings-safe-content'),
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
             children: [
               Row(
@@ -7467,7 +7467,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
         child: Scaffold(
     key: _editorScaffoldKey,
     endDrawer: _buildSettingsDrawer(),
-    body: SafeArea(child: Column(children: [
+    body: SafeArea(child: Column(key: const ValueKey('editor-safe-content'), children: [
     if (_isRestoringProject)
       Semantics(
         liveRegion: true,
