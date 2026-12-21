@@ -483,8 +483,8 @@ class _EditorGuideState extends State<EditorGuide>
                 Positioned(
                   left: 10,
                   right: 10,
-                  top: cardOnTop ? 10 : target!.bottom + 10,
-                  bottom: cardOnTop ? size.height - target!.top + 10 : 10,
+                  top: cardOnTop ? 10 : target.bottom + 10,
+                  bottom: cardOnTop ? size.height - target.top + 10 : 10,
                   child: Align(
                     alignment: cardOnTop ? Alignment.topCenter : Alignment.bottomCenter,
                     child: _card(context, cardHeight),
@@ -492,8 +492,8 @@ class _EditorGuideState extends State<EditorGuide>
                 )
               else if (side)
                 Positioned(
-                  left: leftRoom > rightRoom ? 10 : target!.right + 10,
-                  right: leftRoom > rightRoom ? size.width - target!.left + 10 : 10,
+                  left: leftRoom > rightRoom ? 10 : target.right + 10,
+                  right: leftRoom > rightRoom ? size.width - target.left + 10 : 10,
                   top: 10,
                   bottom: 10,
                   child: Align(
