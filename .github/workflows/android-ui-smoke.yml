@@ -97,6 +97,7 @@ jobs:
           emulator -version
           emulator_pid=''
           emulator_session=0
+          share_watcher=''
           stop_xvfb() {
             if [ -n "$xvfb_pid" ]; then
               kill "$xvfb_pid" 2>/dev/null || true
@@ -150,7 +151,14 @@ jobs:
             adb -s emulator-5554 shell input keyevent KEYCODE_WAKEUP
             adb -s emulator-5554 shell wm dismiss-keyguard
           }
-          trap 'stop_emulator; stop_xvfb' EXIT
+          stop_share_watcher() {
+            if [ -n "$share_watcher" ]; then
+              kill "$share_watcher" 2>/dev/null || true
+              wait "$share_watcher" 2>/dev/null || true
+              share_watcher=''
+            fi
+          }
+          trap 'stop_share_watcher; stop_emulator; stop_xvfb' EXIT
           # Keep Xvfb taller than the AVD's native display so the emulator
           # window cannot shrink the guest viewport. Mesa llvmpipe supplies host
           # OpenGL; Vulkan remains disabled.
@@ -187,20 +195,22 @@ jobs:
           run_ui_suite --target=integration_test/photo_tools_android_test.dart
           stop_emulator
           start_emulator
-          # Dismiss each native sharesheet and retain evidence of the real Android handoff.
-          (
-            for theme in thunder emerald; do
-              timeout 420 bash -c 'until adb shell dumpsys activity activities | grep -E "mResumedActivity.*ChooserActivity" >/dev/null; do sleep 1; done'
-              adb exec-out screencap -p > "build/android-screenshots/tagra-share-$theme.png"
-              adb shell input keyevent KEYCODE_BACK
-              sleep 2
-            done
-          ) &
+          # Keep the exhaustive TagraArena switch in the integration test and
+          # the native share watcher in sync. Each arena must open a real sheet.
+          arena_themes=(thunder emerald palace turbo lunar)
+          bash scripts/watch_android_share_sheets.sh emulator-5554 build/android-screenshots "${arena_themes[@]}" &
           share_watcher=$!
-          bash scripts/retry_dependency_download.sh flutter drive --no-pub -d emulator-5554 --driver=test_driver/android_screenshot_driver.dart --target=integration_test/tagra_arena_android_test.dart
+          tagra_log="$RUNNER_TEMP/voting-pro-tagra-arena-attempt-1.log"
+          tagra_result=0
+          bash scripts/retry_dependency_download.sh flutter drive --no-pub -d emulator-5554 --driver=test_driver/android_screenshot_driver.dart --target=integration_test/tagra_arena_android_test.dart 2>&1 | tee "$tagra_log" || tagra_result=$?
+          if [ "$tagra_result" -ne 0 ]; then
+            timeout 20s adb -s emulator-5554 logcat -d -b all > "$RUNNER_TEMP/voting-pro-tagra-arena-logcat.txt" 2>&1 || true
+            exit "$tagra_result"
+          fi
           wait "$share_watcher"
+          share_watcher=''
           saved=$(adb shell content query --uri content://media/external/images/media --projection _display_name | grep -c 'voting_pro_')
-          test "$saved" -ge 2
+          test "$saved" -ge "${#arena_themes[@]}"
 
       - name: Report emulator diagnostics
         if: failure()

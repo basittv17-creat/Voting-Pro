@@ -31,7 +31,7 @@ class _Gallery extends ImagePickerPlatform {
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  testWidgets('Both Tagra arenas edit and restore independent portraits', (
+  testWidgets('All Tagra arenas edit and restore independent portraits', (
     tester,
   ) async {
     final prefs = await SharedPreferences.getInstance();
@@ -108,8 +108,14 @@ void main() {
         matching: find.byType(Scrollable),
       );
       expect(galleryScroll, findsOneWidget);
-      final name =
-          theme == TagraArena.thunder ? 'Royal Thunder' : 'Emerald Fire';
+      final name = switch (theme) {
+        TagraArena.thunder => 'Royal Thunder',
+        TagraArena.emerald => 'Emerald Fire',
+        TagraArena.palace => 'Sheesh Mahal',
+        TagraArena.turbo => 'Turbo Race',
+        TagraArena.lunar => 'Chand Nagar',
+      };
+      debugPrint('TAGRA_SMOKE_START: ${theme.id}');
       final tile = find.descendant(
         of: galleryView,
         matching: find.text('Tagra Muqabla — $name'),
@@ -123,6 +129,7 @@ void main() {
       await settle();
       expect(tester.getRect(galleryScroll).contains(tester.getCenter(tile)), isTrue);
       await tap(tile);
+      expect(poster().arena, theme);
       for (final side in ['A', 'B']) {
         final left = side == 'A';
         gallery.next = fixtures[left ? 0 : 1];
@@ -210,9 +217,12 @@ void main() {
           .list()
           .where((f) => f.path.contains('voting_pro_poster_'))
           .length;
+      debugPrint('TAGRA_SMOKE_SHARE: ${theme.id}');
       final share = editor.share() as Future<void>;
       await tester.pump();
       await share.timeout(const Duration(seconds: 40));
+      expect(editor.busy, false);
+      debugPrint('TAGRA_SMOKE_SHARE_RETURNED: ${theme.id}');
       expect(
           await dir
               .list()
@@ -238,6 +248,7 @@ void main() {
       expect(poster().photoA, isNotNull);
       expect(poster().photoB, isNotNull);
       await tap(find.text('Classic Editor'));
+      debugPrint('TAGRA_SMOKE_COMPLETE: ${theme.id}');
     }
   });
 }
