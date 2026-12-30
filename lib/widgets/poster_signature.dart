@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../app_language.dart';
 
 /// Independent of project autosaves and template changes.
 class SignatureCycle {
@@ -54,8 +55,24 @@ class PosterSignature extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<String>(
+      valueListenable: AppLanguage.changes,
+      builder: (context, language, child) => _buildSignature(language),
+    );
+  }
+
+  Widget _buildSignature(String language) {
     final i = index % count;
     final (edge, middle, trim, ink) = _themes[i];
+    final isUrdu = language == 'ur';
+    const brand = 'Voting Pro';
+    final line = AppLanguage.tr('This poster was made with Voting Pro');
+    final brandIndex = line.indexOf(brand);
+    final baseFont = isUrdu
+        ? _urdu[i % _urdu.length]
+        : language == 'en'
+            ? _latin[i % _latin.length]
+            : null; // Hindi uses the platform's native Devanagari font fallback.
     return AspectRatio(
       aspectRatio: ratio,
       child: CustomPaint(
@@ -65,26 +82,32 @@ class PosterSignature extends StatelessWidget {
           heightFactor: .9,
           child: FittedBox(
             child: Text.rich(
-              TextSpan(children: [
-                const TextSpan(text: 'یہ پوسٹر '),
-                TextSpan(
-                  text: '\u2066Voting Pro\u2069',
-                  style: TextStyle(
-                    fontFamily: _latin[i % _latin.length],
-                    color: Color(trim),
-                    fontWeight: FontWeight.w700,
-                    fontSize: 41,
-                  ),
-                ),
-                const TextSpan(text: ' سے بنایا گیا ہے'),
-              ]),
+              TextSpan(
+                children: brandIndex < 0
+                    ? [TextSpan(text: line)]
+                    : [
+                        TextSpan(text: line.substring(0, brandIndex)),
+                        TextSpan(
+                          text: isUrdu ? '\u2066Voting Pro\u2069' : brand,
+                          style: TextStyle(
+                            fontFamily: _latin[i % _latin.length],
+                            color: Color(trim),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 41,
+                          ),
+                        ),
+                        TextSpan(
+                          text: line.substring(brandIndex + brand.length),
+                        ),
+                      ],
+              ),
               style: TextStyle(
-                fontFamily: _urdu[i % _urdu.length],
+                fontFamily: baseFont,
                 fontSize: const [40.0, 36.0, 49.0, 32.0][i % 4],
                 fontWeight: FontWeight.w600,
                 color: Color(ink),
               ),
-              textDirection: TextDirection.rtl,
+              textDirection: isUrdu ? TextDirection.rtl : TextDirection.ltr,
               textScaler: TextScaler.noScaling,
               maxLines: 1,
               softWrap: false,

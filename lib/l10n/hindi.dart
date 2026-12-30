@@ -1,5 +1,6 @@
 // Hindi interface strings, keyed by canonical English UI labels.
 const hindiStrings = <String, String>{
+  "This poster was made with Voting Pro": "यह पोस्टर Voting Pro से बनाया गया है",
   "Welcome to Voting Pro": "Voting Pro में आपका स्वागत है",
   "Learn the editor with this short guided tour. Nothing in your own poster is changed while you practise. You can skip at any time.": "इस छोटे गाइड से एडिटर सीखें। अभ्यास में आपका असली पोस्टर नहीं बदलेगा। आप कभी भी छोड़ सकते हैं।",
   "Tap Add Photo A (or the left photo slot), then choose a picture from your gallery. The app tries to centre a face once without blocking editing.": "Add Photo A या बाएँ फ़ोटो बॉक्स पर टैप करके गैलरी से फ़ोटो चुनें। ऐप संपादन रोके बिना एक बार चेहरा केंद्र में करने की कोशिश करती है।",

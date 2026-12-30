@@ -16,6 +16,7 @@ class AppLanguage {
       isUrdu ? TextDirection.rtl : TextDirection.ltr;
 
   static const Map<String, String> _urdu = {
+    "This poster was made with Voting Pro": "یہ پوسٹر Voting Pro سے بنایا گیا ہے",
     "Welcome to Voting Pro": "Voting Pro میں خوش آمدید",
     "Learn the editor with this short guided tour. Nothing in your own poster is changed while you practise. You can skip at any time.": "اس مختصر گائیڈ سے ایڈیٹر سیکھیں۔ مشق کے دوران آپ کے اصل پوسٹر میں کوئی تبدیلی نہیں ہوگی۔ آپ کسی بھی وقت چھوڑ سکتے ہیں۔",
     "Tap Add Photo A (or the left photo slot), then choose a picture from your gallery. The app tries to centre a face once without blocking editing.": "Add Photo A یا بائیں تصویر کے خانے پر دبائیں، پھر گیلری سے تصویر منتخب کریں۔ ایپ ایڈیٹنگ روکے بغیر ایک بار چہرہ درمیان میں کرنے کی کوشش کرتی ہے۔",
